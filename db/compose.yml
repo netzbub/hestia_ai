@@ -1,0 +1,25 @@
+# hestia Stufe 0: lokale Datenbank (PostgreSQL mit pgvector) in OrbStack.
+# Zugriff vom Mac nur über 127.0.0.1:5433. Postgres baut von sich aus keine ausgehenden Verbindungen auf; die Ausgangssperre auf dem Mac (Little Snitch oder LuLu) deckt OrbStack zusätzlich ab.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: hestia-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hestia
+      POSTGRES_DB: hestia
+      POSTGRES_PASSWORD: ${HESTIA_DB_PASSWORT:?Passwort fehlt, Start nur über start.sh}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - hestia-daten:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - innen
+      - zugang
+networks:
+  innen:        # künftige hestia-Container (Auswerter, Suche): ohne Weg ins Internet
+    internal: true
+  zugang:       # nur damit der Mac über 127.0.0.1:5433 an die Datenbank kommt (veröffentlichte Ports gehen nicht über ein internes Netz)
+volumes:
+  hestia-daten:
