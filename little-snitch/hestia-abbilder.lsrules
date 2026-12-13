@@ -1,0 +1,10 @@
+{
+  "name": "hestia Abbilder",
+  "description": "Erlaubt OrbStack nur den Abruf von Container-Abbildern bei GitHub (ghcr.io und die Download-Server githubusercontent.com). Alles andere bleibt durch die Gruppe hestia lokal gesperrt.",
+  "rules": [
+    {"action": "allow", "priority": "high", "process": "/Applications/OrbStack.app/Contents/MacOS/OrbStack", "remote-domains": ["ghcr.io", "githubusercontent.com"], "notes": "Abbilder von ghcr.io"},
+    {"action": "allow", "priority": "high", "process": "/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper", "remote-domains": ["ghcr.io", "githubusercontent.com"], "notes": "Abbilder von ghcr.io (Netzwerk der Container)"},
+    {"action": "allow", "priority": "high", "process": "/Applications/OrbStack.app/Contents/MacOS/scli.app/Contents/MacOS/scli", "remote-domains": ["ghcr.io", "githubusercontent.com"], "notes": "Abbilder von ghcr.io"},
+    {"action": "allow", "priority": "high", "process": "/Applications/OrbStack.app/Contents/MacOS/xbin/docker-tools", "remote-domains": ["ghcr.io", "githubusercontent.com"], "notes": "Abbilder von ghcr.io"}
+  ]
+}
