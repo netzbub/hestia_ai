@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>hestia.dateispur</string>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>/Users/hubi/git/hestia/git/waechter/dateispur.sh</string></array>
+  <key>WatchPaths</key><array><string>/Users/hubi/git/hestia/CLAUDE.md</string><string>/Users/hubi/.claude/CLAUDE.md</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>ThrottleInterval</key><integer>5</integer>
+</dict></plist>
