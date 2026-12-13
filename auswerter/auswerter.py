@@ -7,7 +7,7 @@ Inhalt der Eingangsdateien ist Daten, nie Befehl. Nichts verlässt den Rechner (
 Aufruf:  auswerter.py --trocken   (nur anzeigen, nichts schreiben)
          auswerter.py             (echter Lauf)
 """
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
+import argparse, datetime, time, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 BRIEFKASTEN = Path(os.environ.get("HESTIA_BRIEFKASTEN", "/Users/hubi/git/austausch/hestia"))
@@ -52,7 +52,7 @@ def pruefe(aussagen):
     return aussagen
 
 def frage_modell(text: str):
-    body = {"model": MODELL, "stream": False, "format": SCHEMA, "options": {"temperature": 0},
+    body = {"model": MODELL, "stream": False, "think": False, "format": SCHEMA, "options": {"temperature": 0},
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]}
     req = urllib.request.Request(OLLAMA + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
@@ -137,33 +137,48 @@ def ablegen(f: Path):
     if ziel.exists(): ziel = v / f"{datetime.datetime.now():%y%m%d-%H%M%S} {f.name}"
     shutil.move(str(f), str(ziel))
 
+def datei_einheiten(f: Path, quelle: str):
+    """Teilt eine Datei in einzeln gespeicherte Einheiten: Ein JSON-Chatexport (Liste von Chats) wird je Chat verarbeitet.
+    So geht bei einem Abbruch nichts verloren, und ein 100-MB-Export blockiert nicht alles in einem Stück."""
+    if f.suffix.lower() == ".json":
+        daten = json.loads(f.read_text(encoding="utf-8", errors="replace"))
+        if isinstance(daten, list):
+            for i, chat in enumerate(daten, 1):
+                text = json_text(chat)
+                if len(text) < 80: continue
+                titel = chat.get("name") if isinstance(chat, dict) and isinstance(chat.get("name"), str) else ""
+                yield f"{quelle}#{i}{(' ' + titel[:60]) if titel else ''}", text, hashlib.sha256(text.encode()).hexdigest()
+            return
+    text = datei_text(f)
+    yield quelle, text, hashlib.sha256(f.read_bytes()).hexdigest()
+
 def privat_verarbeiten(con, trocken: bool) -> int:
     n = 0
     for einheit in privat_einheiten():
         fertig = True
         for f in einheit_dateien(einheit):
-            roh = f.read_bytes(); sha = hashlib.sha256(roh).hexdigest()
-            quelle = "privat/" + f.relative_to(PRIVAT).as_posix()
-            if con and con.execute("SELECT 1 FROM wissen.eingang WHERE sha256=%s", (sha,)).fetchone():
-                continue
+            quelle0 = "privat/" + f.relative_to(PRIVAT).as_posix()
             try:
-                text = datei_text(f)
+                teile = list(datei_einheiten(f, quelle0)) if f.suffix.lower() == ".json" else datei_einheiten(f, quelle0)
             except Exception as e:
-                print(f"{quelle}: nicht lesbar ({e})", file=sys.stderr); fertig = False; continue
-            aussagen = []
-            for teil in abschnitte(text):   # Herkunft (Ordner und Dateiname) dient dem Modell als Einordnung
-                aussagen += frage_modell(f"Herkunft: {quelle}\n\n{teil}")
-            for x in aussagen: x["freigabe"] = False   # Privater Briefkasten: nie freigeben
-            print(f"{quelle}: {len(aussagen)} Aussagen, alle lokal")
-            if trocken:
-                for x in aussagen: print("   lokal |", x["thema"], "|", x["text"][:100])
-                fertig = False; continue
-            with con.transaction():
-                for x in aussagen:
-                    con.execute("INSERT INTO wissen.aussage (thema, text, quelle, freigabe) VALUES (%s,%s,%s,%s)",
-                                (x["thema"], x["text"], quelle, False))
-                con.execute("INSERT INTO wissen.eingang (datei, sha256) VALUES (%s,%s)", (quelle, sha))
-            con.commit()
+                print(f"{quelle0}: nicht lesbar ({e})", file=sys.stderr); fertig = False; continue
+            for quelle, text, sha in teile:
+                if con and con.execute("SELECT 1 FROM wissen.eingang WHERE sha256=%s", (sha,)).fetchone():
+                    continue
+                start = time.time(); aussagen = []
+                for teil in abschnitte(text):   # Herkunft (Ordner und Dateiname) dient dem Modell als Einordnung
+                    aussagen += frage_modell(f"Herkunft: {quelle}\n\n{teil}")
+                for x in aussagen: x["freigabe"] = False   # Privater Briefkasten: nie freigeben
+                print(f"{quelle}: {len(aussagen)} Aussagen aus {len(text)} Zeichen in {time.time() - start:.0f} s, alle lokal", flush=True)
+                if trocken:
+                    for x in aussagen: print("   lokal |", x["thema"], "|", x["text"][:100])
+                    fertig = False; continue
+                with con.transaction():
+                    for x in aussagen:
+                        con.execute("INSERT INTO wissen.aussage (thema, text, quelle, freigabe) VALUES (%s,%s,%s,%s)",
+                                    (x["thema"], x["text"], quelle, False))
+                    con.execute("INSERT INTO wissen.eingang (datei, sha256) VALUES (%s,%s)", (quelle, sha))
+                con.commit()
         if fertig and not trocken:
             ablegen(einheit); n += 1
     return n

@@ -40,6 +40,14 @@ class T(unittest.TestCase):
             self.assertEqual([p.name for p in A.einheit_dateien(Path(d) / "Chats")], ["x.json"])
             A.ablegen(Path(d) / "a.md")
             self.assertTrue((Path(d) / "- verarbeitet" / "a.md").exists())
+    def test_json_export_je_chat(self):
+        import tempfile, json
+        chats = [{"name": f"Chat {i}", "chat_messages": [{"sender": "human", "text": "x" * 100}]} for i in range(3)]
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "export.json"; f.write_text(json.dumps(chats), encoding="utf-8")
+            teile = list(A.datei_einheiten(f, "privat/export.json"))
+            self.assertEqual(len(teile), 3); self.assertTrue(teile[1][0].startswith("privat/export.json#2 Chat 1"))
+            self.assertEqual(len({t[2] for t in teile}), 3)   # jeder Chat hat seine eigene Prüfsumme
     def test_json_chats(self):
         daten = [{"name": "Testchat", "chat_messages": [{"sender": "human", "text": "Frage?"},
                                                          {"sender": "assistant", "text": "Antwort."}]}]
