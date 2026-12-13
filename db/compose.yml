@@ -1,5 +1,6 @@
 # hestia Stufe 0: lokale Datenbank (PostgreSQL mit pgvector) in OrbStack.
 # Zugriff vom Mac nur über 127.0.0.1:5433. Postgres baut von sich aus keine ausgehenden Verbindungen auf; die Ausgangssperre auf dem Mac (Little Snitch oder LuLu) deckt OrbStack zusätzlich ab.
+name: hestia
 services:
   db:
     image: pgvector/pgvector:pg17

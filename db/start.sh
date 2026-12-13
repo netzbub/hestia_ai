@@ -9,3 +9,4 @@ fi
 export HESTIA_DB_PASSWORT="$(security find-generic-password -s hestia-db -a hestia -w)"
 docker compose -f compose.yml up -d
 docker compose -f compose.yml ps
+docker ps --filter name="^hestia-db$" --format "Container: {{.Names}}  {{.Status}}  {{.Ports}}"

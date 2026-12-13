@@ -20,4 +20,4 @@ Grundsatz: Der Umzug hängt nicht am OrbStack-Speicherort, sondern an den versch
 
 ## Alternative: Volume als Ganzes
 
-Bei gestopptem Container: `orb docker volume export db_hestia-daten datei.tar.zst`, am neuen Mac `orb docker volume import datei.tar.zst` ([OrbStack-Dokumentation](https://docs.orbstack.dev/docker/file-sharing)). Die Datei enthält die Datenbank unverschlüsselt, nur kurz und nicht in Documents liegen lassen. Der Weg über die Sicherung ist robuster, weil er auch bei neuer Postgres-Version funktioniert.
+Bei gestopptem Container: `orb docker volume export hestia_hestia-daten datei.tar.zst`, am neuen Mac `orb docker volume import datei.tar.zst` ([OrbStack-Dokumentation](https://docs.orbstack.dev/docker/file-sharing)). Die Datei enthält die Datenbank unverschlüsselt, nur kurz und nicht in Documents liegen lassen. Der Weg über die Sicherung ist robuster, weil er auch bei neuer Postgres-Version funktioniert.
