@@ -1,4 +1,4 @@
-# hestia_ai
+# hestia.ai
 
 <p align="center">
   <a href="https://github.com/netzbub/hestia_ai"><img src="https://img.shields.io/badge/github-repo-blue?logo=github" alt="GitHub repo"></a>
@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Claude_Code-built_with-D97757?logo=claude&logoColor=white" alt="built with Claude Code">
 </p>
 
-*The Private AI Hearth — a local-first workbench that keeps your data at home.*
+***Just A Rather Better Intelligent System*** *(JARBIS) — a local-first AI workbench that keeps your data at home.*
 
 **English** · [Deutsch](#deutsch)
 
@@ -21,7 +21,7 @@
 
 **hestia_ai** is the foundation of a personal AI assistant for a one-person office. Everything runs on one Mac: a local database collects knowledge over time, a local language model sorts incoming material into it, and nothing leaves the machine unless a rule explicitly allows it.
 
-The name: *Hestia*, the Greek goddess of the hearth — the fire at the centre of the house that stays at home.
+The name: *Hestia*, the Greek goddess of the hearth — the fire at the centre of the house that stays at home. The tagline plays on J.A.R.V.I.S. (*Just A Rather Very Intelligent System*): a rather *better* one, because it stays on your own machine.
 
 ### Principles
 
@@ -74,7 +74,7 @@ MIT, see `LICENSE`.
 
 **hestia_ai** ist die Grundlage eines persönlichen KI-Assistenten für ein Einzelbüro. Alles läuft auf einem Mac: Eine lokale Datenbank sammelt mit der Zeit Wissen, ein lokales Sprachmodell sortiert Eingehendes hinein, und nichts verlässt den Rechner, solange keine Regel es ausdrücklich erlaubt.
 
-Der Name: *Hestia*, die griechische Göttin des Herdfeuers, das im Zentrum des Hauses bleibt.
+Der Name: *Hestia*, die griechische Göttin des Herdfeuers, das im Zentrum des Hauses bleibt. Der Untertitel spielt auf J.A.R.V.I.S. an (*Just A Rather Very Intelligent System*): ein eher *besseres* System, weil es auf dem eigenen Rechner bleibt.
 
 ### Grundsätze
 
