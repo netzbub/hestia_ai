@@ -90,6 +90,7 @@ def main(argv=None):
                 con.execute("INSERT INTO wissen.aussage (thema, text, quelle, freigabe) VALUES (%s,%s,%s,%s)",
                             (x["thema"], x["text"], quelle, x["freigabe"]))
             con.execute("INSERT INTO wissen.eingang (datei, sha256) VALUES (%s,%s)", (quelle, sha))
+        con.commit()
         frei = [x for x in aussagen if x["freigabe"]]
         if frei:
             ziel = BRIEFKASTEN / "ausgabe" / projekt; ziel.mkdir(parents=True, exist_ok=True)
