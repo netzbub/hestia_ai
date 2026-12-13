@@ -12,6 +12,12 @@ DB=$(docker ps -q --filter name='^hestia-db$' | head -1); [[ -n "$DB" ]] || { ec
 export HESTIA_SK="$(security find-generic-password -s hestia-sicherung -a hestia -w)"
 F="$ZIEL/$(date +%y%m%d-%H%M)-hestia.sql.gz.enc"
 docker exec "$DB" pg_dump -U hestia -d hestia --clean --if-exists | gzip | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:HESTIA_SK -out "$F"
+if docker volume inspect openwebui_open-webui >/dev/null 2>&1; then
+  W="$ZIEL/$(date +%y%m%d-%H%M)-openwebui.tar.gz.enc"
+  docker run --rm --entrypoint tar -v openwebui_open-webui:/d:ro ghcr.io/open-webui/open-webui:main -cz -C /d . \
+    | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:HESTIA_SK -out "$W" && echo "Sicherung: $W" \
+    || echo "Open-WebUI-Sicherung fehlgeschlagen"
+fi
 cat > "$ZIEL/../LIESMICH.txt" <<'X'
 hestia: Sicherungen der lokalen Datenbank (verschlüsselt, Endung .sql.gz.enc).
 Die Datenbank selbst liegt im OrbStack-Speicher (~/Documents/hestia/orbstack, Container hestia-db), nicht in diesem Ordner.
