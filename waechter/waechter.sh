@@ -8,8 +8,8 @@ done
 pgrep -qi "Little Snitch" || p+=("Little Snitch läuft nicht")
 aus=$(lsof -nP -iTCP -sTCP:ESTABLISHED 2>/dev/null | awk 'NR>1' | grep -iE '^(python|ollama|orb|com\.docker)' | grep -vE -- '->(127\.0\.0\.1|\[::1\]|localhost)' || true)
 [[ -n "$aus" ]] && p+=("Verbindung nach außen: $(echo "$aus" | awk '{print $1" "$9}' | sort -u | head -3 | tr '\n' ';')")
-off=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '^hestia' | grep -E '0\.0\.0\.0|:::' || true)
-[[ -n "$off" ]] && p+=("hestia-Container nach außen offen: $off")
+off=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '0\.0\.0\.0|:::' || true)
+[[ -n "$off" ]] && p+=("Container nach außen offen (LAN): $off")
 if (( ${#p} )); then
   m="${(j:; :)p}"; echo "$(date '+%F %T') WARNUNG $m" >> "$LOG"
   osascript -e "display notification \"$m\" with title \"hestia Wächter\"" 2>/dev/null || true

@@ -8,9 +8,10 @@ if ! security find-generic-password -s hestia-sicherung -a hestia >/dev/null 2>&
   security add-generic-password -s hestia-sicherung -a hestia -w "$(openssl rand -base64 32 | tr -d '/+=')"
   echo "Schlüssel im Schlüsselbund angelegt (Eintrag hestia-sicherung). Ohne ihn sind die Sicherungen wertlos: Kopie in 1Password ablegen."
 fi
+DB=$(docker ps -q --filter ancestor=pgvector/pgvector:pg17 | head -1); [[ -n "$DB" ]] || { echo "hestia-Datenbank läuft nicht (db/start.sh)"; exit 1; }
 export HESTIA_SK="$(security find-generic-password -s hestia-sicherung -a hestia -w)"
 F="$ZIEL/$(date +%y%m%d-%H%M)-hestia.sql.gz.enc"
-docker exec hestia-db pg_dump -U hestia -d hestia --clean --if-exists | gzip | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:HESTIA_SK -out "$F"
+docker exec "$DB" pg_dump -U hestia -d hestia --clean --if-exists | gzip | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:HESTIA_SK -out "$F"
 cat > "$ZIEL/../LIESMICH.txt" <<'X'
 hestia: Sicherungen der lokalen Datenbank (verschlüsselt, Endung .sql.gz.enc).
 Die Datenbank selbst liegt im OrbStack-Speicher (~/Library/Group Containers/HUAQ24HBR6.dev.orbstack), nicht hier.

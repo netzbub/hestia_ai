@@ -1,0 +1,14 @@
+{
+  "name": "hestia lokal",
+  "description": "OrbStack, Ollama und Python der hestia-Abläufe dürfen nicht ins Netz. Verbindungen auf den eigenen Rechner (127.0.0.1) bleiben erlaubt. Bei Modell-Downloads oder OrbStack-Updates die Gruppe kurz abschalten.",
+  "rules": [
+    {"action": "allow", "priority": "high", "process": "any", "remote-addresses": "127.0.0.1, ::1", "notes": "Eigener Rechner"},
+    {"action": "deny", "process": "/Applications/OrbStack.app/Contents/MacOS/OrbStack", "remote": "any", "notes": "OrbStack nur lokal"},
+    {"action": "deny", "process": "/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper", "remote": "any", "notes": "OrbStack nur lokal (Netzwerk der Container)"},
+    {"action": "deny", "process": "/Applications/OrbStack.app/Contents/MacOS/scli.app/Contents/MacOS/scli", "remote": "any", "notes": "OrbStack nur lokal"},
+    {"action": "deny", "process": "/Applications/OrbStack.app/Contents/MacOS/xbin/docker-tools", "remote": "any", "notes": "Docker-Werkzeuge nur lokal"},
+    {"action": "deny", "process": "/Applications/Ollama.app/Contents/MacOS/Ollama", "remote": "any", "notes": "Ollama nur lokal"},
+    {"action": "deny", "process": "/Applications/Ollama.app/Contents/Resources/ollama", "remote": "any", "notes": "Ollama-Dienst nur lokal"},
+    {"action": "deny", "process": "/opt/homebrew/Cellar/python@3.11/3.11.18/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python", "remote": "any", "notes": "Python 3.11.18 nur lokal (nach Python-Update Datei neu erzeugen)"}
+  ]
+}
