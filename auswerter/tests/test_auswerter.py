@@ -35,8 +35,15 @@ class T(unittest.TestCase):
             A.PRIVAT = Path(d); (Path(d) / "a.md").write_text("Frei erfundener Text ohne Daten.", encoding="utf-8")
             (Path(d) / "b.docx").write_text("ignoriert", encoding="utf-8")
             A.frage_modell = lambda t: [{"thema": "x", "text": "Regel", "freigabe": True}]
-            self.assertEqual([p.name for p in A.privat_dateien()], ["a.md"])
+            (Path(d) / "Chats").mkdir(); (Path(d) / "Chats" / "x.json").write_text("[]", encoding="utf-8")
+            self.assertEqual([p.name for p in A.privat_einheiten()], ["Chats", "a.md"])
+            self.assertEqual([p.name for p in A.einheit_dateien(Path(d) / "Chats")], ["x.json"])
             A.ablegen(Path(d) / "a.md")
             self.assertTrue((Path(d) / "- verarbeitet" / "a.md").exists())
+    def test_json_chats(self):
+        daten = [{"name": "Testchat", "chat_messages": [{"sender": "human", "text": "Frage?"},
+                                                         {"sender": "assistant", "text": "Antwort."}]}]
+        t = A.json_text(daten)
+        self.assertIn("## Testchat", t); self.assertIn("human: Frage?", t); self.assertIn("assistant: Antwort.", t)
 
 unittest.main() if __name__ == "__main__" else None

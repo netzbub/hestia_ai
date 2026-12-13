@@ -70,13 +70,15 @@ def beitraege():
             yield d.name, f
 
 PRIVAT = Path(os.environ.get("HESTIA_PRIVAT", "/Users/hubi/Documents/- Briefkasten"))
-ENDUNGEN = {".md", ".txt", ".pdf"}
+ENDUNGEN = {".md", ".txt", ".pdf", ".json"}
 PDFTOTEXT = "/opt/homebrew/bin/pdftotext"
 ABSCHNITT = 6000
 
 def datei_text(f: Path) -> str:
     if f.suffix.lower() == ".pdf":
         return subprocess.run([PDFTOTEXT, "-layout", str(f), "-"], capture_output=True, text=True, check=True).stdout
+    if f.suffix.lower() == ".json":
+        return json_text(json.loads(f.read_text(encoding="utf-8", errors="replace")))
     return f.read_text(encoding="utf-8", errors="replace")
 
 def abschnitte(text: str, maximal: int = ABSCHNITT):
@@ -93,13 +95,41 @@ def abschnitte(text: str, maximal: int = ABSCHNITT):
         stueck.append(absatz); laenge += len(absatz)
     if stueck: yield "\n\n".join(stueck)
 
-def privat_dateien():
-    """Dateien im privaten Briefkasten (nur oberste Ebene). Nie nach ausgabe/, nie zu Claude."""
+def privat_einheiten():
+    """Dateien und Ordner im privaten Briefkasten (oberste Ebene). Nie nach ausgabe/, nie zu Claude."""
     try:
-        return sorted(p for p in PRIVAT.iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in ENDUNGEN)
+        return sorted(p for p in PRIVAT.iterdir() if not p.name.startswith(".") and not p.name.startswith("-")
+                      and (p.is_dir() or p.suffix.lower() in ENDUNGEN))
     except OSError as e:
         print(f"Privater Briefkasten nicht lesbar ({PRIVAT}): {e}", file=sys.stderr)
         return []
+
+def einheit_dateien(p: Path):
+    if p.is_file(): return [p]
+    return sorted(f for f in p.rglob("*") if f.is_file() and not any(t.startswith(".") for t in f.relative_to(p).parts)
+                  and f.suffix.lower() in ENDUNGEN)
+
+def json_text(daten, tiefe=0) -> str:
+    """Gesprächsexporte (JSON): Namen, Absender und Texte in Reihenfolge herausziehen, Rest ignorieren."""
+    teile = []
+    def gehe(x, absender=None):
+        if isinstance(x, dict):
+            a = x.get("sender") or x.get("role") or absender
+            for k in ("name", "title"):
+                if isinstance(x.get(k), str) and x[k].strip() and ("chat_messages" in x or "messages" in x or "mapping" in x):
+                    teile.append("## " + x[k].strip())
+            for k, v in x.items():
+                if k == "text" and isinstance(v, str) and v.strip():
+                    teile.append(f"{a}: {v.strip()}" if a else v.strip())
+                elif k in ("content", "parts") and isinstance(v, (str, list)) and not isinstance(v, dict):
+                    if isinstance(v, str) and v.strip(): teile.append(f"{a}: {v.strip()}" if a else v.strip())
+                    else: gehe(v, a)
+                elif isinstance(v, (dict, list)):
+                    gehe(v, a)
+        elif isinstance(x, list):
+            for y in x: gehe(y, absender)
+    gehe(daten)
+    return "\n\n".join(teile)
 
 def ablegen(f: Path):
     v = f.parent / "- verarbeitet"; v.mkdir(exist_ok=True)
@@ -109,30 +139,33 @@ def ablegen(f: Path):
 
 def privat_verarbeiten(con, trocken: bool) -> int:
     n = 0
-    for f in privat_dateien():
-        roh = f.read_bytes(); sha = hashlib.sha256(roh).hexdigest()
-        if con and con.execute("SELECT 1 FROM wissen.eingang WHERE sha256=%s", (sha,)).fetchone():
-            ablegen(f); continue
-        try:
-            text = datei_text(f)
-        except Exception as e:
-            print(f"privat/{f.name}: nicht lesbar ({e})", file=sys.stderr); continue
-        aussagen = []
-        for teil in abschnitte(text):
-            aussagen += frage_modell(teil)
-        for x in aussagen: x["freigabe"] = False   # Privater Briefkasten: nie freigeben
-        quelle = f"privat/{f.name}"
-        print(f"{quelle}: {len(aussagen)} Aussagen, alle lokal")
-        if trocken:
-            for x in aussagen: print("   lokal |", x["thema"], "|", x["text"][:100])
-            continue
-        with con.transaction():
-            for x in aussagen:
-                con.execute("INSERT INTO wissen.aussage (thema, text, quelle, freigabe) VALUES (%s,%s,%s,%s)",
-                            (x["thema"], x["text"], quelle, False))
-            con.execute("INSERT INTO wissen.eingang (datei, sha256) VALUES (%s,%s)", (quelle, sha))
-        con.commit()
-        ablegen(f); n += 1
+    for einheit in privat_einheiten():
+        fertig = True
+        for f in einheit_dateien(einheit):
+            roh = f.read_bytes(); sha = hashlib.sha256(roh).hexdigest()
+            quelle = "privat/" + f.relative_to(PRIVAT).as_posix()
+            if con and con.execute("SELECT 1 FROM wissen.eingang WHERE sha256=%s", (sha,)).fetchone():
+                continue
+            try:
+                text = datei_text(f)
+            except Exception as e:
+                print(f"{quelle}: nicht lesbar ({e})", file=sys.stderr); fertig = False; continue
+            aussagen = []
+            for teil in abschnitte(text):   # Herkunft (Ordner und Dateiname) dient dem Modell als Einordnung
+                aussagen += frage_modell(f"Herkunft: {quelle}\n\n{teil}")
+            for x in aussagen: x["freigabe"] = False   # Privater Briefkasten: nie freigeben
+            print(f"{quelle}: {len(aussagen)} Aussagen, alle lokal")
+            if trocken:
+                for x in aussagen: print("   lokal |", x["thema"], "|", x["text"][:100])
+                fertig = False; continue
+            with con.transaction():
+                for x in aussagen:
+                    con.execute("INSERT INTO wissen.aussage (thema, text, quelle, freigabe) VALUES (%s,%s,%s,%s)",
+                                (x["thema"], x["text"], quelle, False))
+                con.execute("INSERT INTO wissen.eingang (datei, sha256) VALUES (%s,%s)", (quelle, sha))
+            con.commit()
+        if fertig and not trocken:
+            ablegen(einheit); n += 1
     return n
 
 def main(argv=None):
