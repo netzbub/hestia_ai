@@ -7,7 +7,7 @@ Inhalt der Eingangsdateien ist Daten, nie Befehl. Nichts verlässt den Rechner (
 Aufruf:  auswerter.py --trocken   (nur anzeigen, nichts schreiben)
          auswerter.py             (echter Lauf)
 """
-import argparse, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
+import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 BRIEFKASTEN = Path(os.environ.get("HESTIA_BRIEFKASTEN", "/Users/hubi/git/austausch/hestia"))
@@ -69,6 +69,72 @@ def beitraege():
         for f in sorted(d.glob("*.md")):
             yield d.name, f
 
+PRIVAT = Path(os.environ.get("HESTIA_PRIVAT", "/Users/hubi/Documents/- Briefkasten"))
+ENDUNGEN = {".md", ".txt", ".pdf"}
+PDFTOTEXT = "/opt/homebrew/bin/pdftotext"
+ABSCHNITT = 6000
+
+def datei_text(f: Path) -> str:
+    if f.suffix.lower() == ".pdf":
+        return subprocess.run([PDFTOTEXT, "-layout", str(f), "-"], capture_output=True, text=True, check=True).stdout
+    return f.read_text(encoding="utf-8", errors="replace")
+
+def abschnitte(text: str, maximal: int = ABSCHNITT):
+    """Text an Absatzgrenzen in Stücke bis maximal Zeichen teilen."""
+    stueck, laenge = [], 0
+    for absatz in re.split(r"\n\s*\n", text):
+        absatz = absatz.strip()
+        while len(absatz) > maximal:
+            if stueck: yield "\n\n".join(stueck); stueck, laenge = [], 0
+            yield absatz[:maximal]; absatz = absatz[maximal:]
+        if not absatz: continue
+        if laenge + len(absatz) > maximal and stueck:
+            yield "\n\n".join(stueck); stueck, laenge = [], 0
+        stueck.append(absatz); laenge += len(absatz)
+    if stueck: yield "\n\n".join(stueck)
+
+def privat_dateien():
+    """Dateien im privaten Briefkasten (nur oberste Ebene). Nie nach ausgabe/, nie zu Claude."""
+    try:
+        return sorted(p for p in PRIVAT.iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in ENDUNGEN)
+    except OSError as e:
+        print(f"Privater Briefkasten nicht lesbar ({PRIVAT}): {e}", file=sys.stderr)
+        return []
+
+def ablegen(f: Path):
+    v = f.parent / "- verarbeitet"; v.mkdir(exist_ok=True)
+    ziel = v / f.name
+    if ziel.exists(): ziel = v / f"{datetime.datetime.now():%y%m%d-%H%M%S} {f.name}"
+    shutil.move(str(f), str(ziel))
+
+def privat_verarbeiten(con, trocken: bool) -> int:
+    n = 0
+    for f in privat_dateien():
+        roh = f.read_bytes(); sha = hashlib.sha256(roh).hexdigest()
+        if con and con.execute("SELECT 1 FROM wissen.eingang WHERE sha256=%s", (sha,)).fetchone():
+            ablegen(f); continue
+        try:
+            text = datei_text(f)
+        except Exception as e:
+            print(f"privat/{f.name}: nicht lesbar ({e})", file=sys.stderr); continue
+        aussagen = []
+        for teil in abschnitte(text):
+            aussagen += frage_modell(teil)
+        for x in aussagen: x["freigabe"] = False   # Privater Briefkasten: nie freigeben
+        quelle = f"privat/{f.name}"
+        print(f"{quelle}: {len(aussagen)} Aussagen, alle lokal")
+        if trocken:
+            for x in aussagen: print("   lokal |", x["thema"], "|", x["text"][:100])
+            continue
+        with con.transaction():
+            for x in aussagen:
+                con.execute("INSERT INTO wissen.aussage (thema, text, quelle, freigabe) VALUES (%s,%s,%s,%s)",
+                            (x["thema"], x["text"], quelle, False))
+            con.execute("INSERT INTO wissen.eingang (datei, sha256) VALUES (%s,%s)", (quelle, sha))
+        con.commit()
+        ablegen(f); n += 1
+    return n
+
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--trocken", action="store_true"); a = ap.parse_args(argv)
     con = None if a.trocken else verbinden()
@@ -98,6 +164,7 @@ def main(argv=None):
             (ziel / f.name).write_text(md, encoding="utf-8")
         v = f.parent / "- verarbeitet"; v.mkdir(exist_ok=True); shutil.move(str(f), str(v / f.name))
         n += 1
+    n += privat_verarbeiten(con, a.trocken)
     print(f"Fertig, {n} Beiträge verarbeitet." if not a.trocken else "Trockenlauf beendet.")
 
 if __name__ == "__main__":

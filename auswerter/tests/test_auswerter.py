@@ -24,4 +24,19 @@ class T(unittest.TestCase):
                       {"thema": "y", "text": "Zugang über ssh hih", "freigabe": True}])
         self.assertFalse(r[0]["freigabe"]); self.assertTrue(r[1]["freigabe"])
 
+    def test_abschnitte(self):
+        text = "\n\n".join(["a" * 40] * 10)
+        teile = list(A.abschnitte(text, 100))
+        self.assertTrue(all(len(t) <= 100 for t in teile)); self.assertEqual(sum(t.count("a") for t in teile), 400)
+        self.assertEqual(len(list(A.abschnitte("b" * 250, 100))), 3)
+    def test_privat_nie_freigegeben(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            A.PRIVAT = Path(d); (Path(d) / "a.md").write_text("Frei erfundener Text ohne Daten.", encoding="utf-8")
+            (Path(d) / "b.docx").write_text("ignoriert", encoding="utf-8")
+            A.frage_modell = lambda t: [{"thema": "x", "text": "Regel", "freigabe": True}]
+            self.assertEqual([p.name for p in A.privat_dateien()], ["a.md"])
+            A.ablegen(Path(d) / "a.md")
+            self.assertTrue((Path(d) / "- verarbeitet" / "a.md").exists())
+
 unittest.main() if __name__ == "__main__" else None
