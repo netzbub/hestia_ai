@@ -96,7 +96,7 @@ def main(argv=None):
             ziel = BRIEFKASTEN / "ausgabe" / projekt; ziel.mkdir(parents=True, exist_ok=True)
             md = f"Von: hestia-Auswerter · Projekt: {projekt}\nQuelle: {quelle}\n\n" + "\n".join(f"- {x['thema']}: {x['text']}" for x in frei) + "\n"
             (ziel / f.name).write_text(md, encoding="utf-8")
-        v = f.parent / "-verarbeitet"; v.mkdir(exist_ok=True); shutil.move(str(f), str(v / f.name))
+        v = f.parent / "- verarbeitet"; v.mkdir(exist_ok=True); shutil.move(str(f), str(v / f.name))
         n += 1
     print(f"Fertig, {n} Beiträge verarbeitet." if not a.trocken else "Trockenlauf beendet.")
 
