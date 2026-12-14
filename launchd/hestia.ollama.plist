@@ -10,6 +10,6 @@
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/hubi/Documents/hestia/ollama.log</string>
-  <key>StandardErrorPath</key><string>/Users/hubi/Documents/hestia/ollama.log</string>
+  <key>StandardOutPath</key><string>/Users/hubi/Documents/- hestia/hestia/ollama.log</string>
+  <key>StandardErrorPath</key><string>/Users/hubi/Documents/- hestia/hestia/ollama.log</string>
 </dict></plist>

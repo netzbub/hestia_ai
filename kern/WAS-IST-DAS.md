@@ -29,7 +29,7 @@ d) Das Modell hat keinen Zugriff auf Dateien, Mail oder Löschen. Es ruft nur di
 ## 4. Was noch nicht geht
 
 a) Die Fähigkeiten sind erst die vorhandenen: Archiv, Verortung, Stand. Mail, Belege, Dateiverzeichnis und Stunden kommen als weitere Fähigkeiten dazu.
-b) Das Archiv ist leer, solange du keinen Ordner in `~/Documents/- Briefkasten` gelegt hast. Die Suche findet dann nichts.
+b) Das Archiv ist leer, solange du keinen Ordner in `~/Documents/- hestia/Exchange/Dateien` gelegt hast. Die Suche findet dann nichts.
 c) Der Dialog ist roh: Das Modell entscheidet, wann es ein Werkzeug aufruft. Gelegentlich muss man es mit „nutze hestia“ anstoßen.
 d) Die Menünamen für das Einfügen des Werkzeugs in Open WebUI sind nicht aus deiner Oberfläche belegt.
 

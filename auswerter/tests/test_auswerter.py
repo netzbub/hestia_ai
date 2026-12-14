@@ -41,7 +41,7 @@ class T(unittest.TestCase):
             self.assertEqual([p.name for p in archiv.archiv_einheiten()], ["Chats"])
             self.assertEqual([p.name for p in A.einheit_dateien(Path(d) / "Chats")], ["x.json"])
             A.ablegen(Path(d) / "a.md")
-            self.assertTrue((Path(d) / "- verarbeitet" / "a.md").exists())
+            self.assertTrue((Path(d) / "verarbeitet" / "a.md").exists())
     def test_json_export_je_chat(self):
         import tempfile, json
         chats = [{"name": f"Chat {i}", "chat_messages": [{"sender": "human", "text": "x" * 100}]} for i in range(3)]

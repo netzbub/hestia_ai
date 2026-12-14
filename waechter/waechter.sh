@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Wächter: prüft, ob hestia dicht ist. Meldet bei Abweichung per Mitteilung und Protokoll. Löscht und ändert nichts.
-LOG="${HESTIA_LOG:-$HOME/Documents/hestia/waechter.log}"; mkdir -p "${LOG:h}"
+LOG="${HESTIA_LOG:-$HOME/Documents/- hestia/hestia/waechter.log}"; mkdir -p "${LOG:h}"
 p=()
 for k in FXICloudDriveDocuments FXICloudDriveDesktop; do
   [[ "$(defaults read com.apple.finder $k 2>/dev/null || echo 0)" == 1 ]] && p+=("iCloud-Synchronisierung $k ist wieder an")

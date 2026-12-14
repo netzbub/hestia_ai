@@ -6,6 +6,6 @@
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
-  <key>StandardOutPath</key><string>/Users/hubi/Documents/hestia/kern.log</string>
-  <key>StandardErrorPath</key><string>/Users/hubi/Documents/hestia/kern.log</string>
+  <key>StandardOutPath</key><string>/Users/hubi/Documents/- hestia/hestia/kern.log</string>
+  <key>StandardErrorPath</key><string>/Users/hubi/Documents/- hestia/hestia/kern.log</string>
 </dict></plist>

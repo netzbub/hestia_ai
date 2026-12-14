@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Spurensicherung: Läuft, sobald sich eine überwachte CLAUDE.md ändert. Legt eine Kopie ab und protokolliert Zeitpunkt, Dateidaten und laufende Kopier-Programme.
-Z=~/Documents/hestia/claude-md; mkdir -p "$Z"; L="$Z/protokoll.log"
+Z="$HOME/Documents/- hestia/hestia/claude-md"; mkdir -p "$Z"; L="$Z/protokoll.log"
 for f in /Users/hubi/git/hestia/CLAUDE.md /Users/hubi/.claude/CLAUDE.md; do
   [[ -f "$f" ]] || continue
   n=$(echo "$f" | tr '/' '_'); s=$(shasum -a 256 "$f" | cut -c1-12)

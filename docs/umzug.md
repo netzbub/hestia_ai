@@ -1,6 +1,6 @@
 # hestia: Umzug auf einen neuen Mac
 
-Grundsatz: Der Umzug hängt nicht am OrbStack-Speicherort, sondern an den verschlüsselten Sicherungen in `~/Documents/hestia/sicherung/` und am Schlüssel im Schlüsselbund (Eintrag `hestia-sicherung`, Kopie in 1Password).
+Grundsatz: Der Umzug hängt nicht am OrbStack-Speicherort, sondern an den verschlüsselten Sicherungen in `~/Documents/- hestia/hestia/sicherung/` und am Schlüssel im Schlüsselbund (Eintrag `hestia-sicherung`, Kopie in 1Password).
 
 ## Am alten Mac
 
@@ -13,7 +13,7 @@ Grundsatz: Der Umzug hängt nicht am OrbStack-Speicherort, sondern an den versch
 2. OrbStack installieren und einmal starten. Einstellungen wie in `docs/orbstack-einstellungen.md`.
 3. Little Snitch: `little-snitch/hestia-lokal.lsrules` importieren (Little Snitch > Rule Groups > Import).
 4. Datenbank starten: `/Users/hubi/git/hestia/git/db/start.sh`
-5. Neueste Sicherung einspielen: `/Users/hubi/git/hestia/git/db/wiederherstellen.sh ~/Documents/hestia/sicherung/<neueste Datei>`
+5. Neueste Sicherung einspielen: `/Users/hubi/git/hestia/git/db/wiederherstellen.sh "$HOME/Documents/- hestia/hestia/sicherung/<neueste Datei>"`
 6. Ollama installieren, Modelle laden (`qwen4:35b-a3b-nvfp4`, `qwen3-coder-next`), Little-Snitch-Gruppe dafür kurz abschalten.
 7. Wächter und Auswerter einrichten: `launchd/installieren.sh waechter`, dann `launchd/installieren.sh auswerter`.
 8. Prüfen: `auswerter/probe.sh` und `waechter/waechter.sh`.

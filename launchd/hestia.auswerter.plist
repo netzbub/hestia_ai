@@ -5,6 +5,6 @@
   <key>ProgramArguments</key><array><string>/opt/homebrew/bin/python3.11</string><string>-I</string><string>/Users/hubi/git/hestia/git/auswerter/auswerter.py</string></array>
   <key>StartInterval</key><integer>60</integer>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
-  <key>StandardOutPath</key><string>/Users/hubi/Documents/hestia/auswerter.log</string>
-  <key>StandardErrorPath</key><string>/Users/hubi/Documents/hestia/auswerter.log</string>
+  <key>StandardOutPath</key><string>/Users/hubi/Documents/- hestia/hestia/auswerter.log</string>
+  <key>StandardErrorPath</key><string>/Users/hubi/Documents/- hestia/hestia/auswerter.log</string>
 </dict></plist>

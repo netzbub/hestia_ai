@@ -3,7 +3,7 @@
 H=/Users/hubi/git/hestia/git; R=/Users/hubi/git/hestia/orbstack-stand.txt
 {
 echo "== $(date '+%F %T') Speicherorte"
-echo "-- Documents/hestia/orbstack:"; ls -la ~/Documents/hestia/orbstack ~/Documents/hestia/orbstack/*/data 2>&1
+echo "-- Documents/- hestia/hestia/orbstack:"; ls -la "$HOME/Documents/- hestia/hestia/orbstack" "$HOME/Documents/- hestia/hestia"/orbstack/*/data 2>&1
 echo "-- Group Containers (Standard):"; ls -la ~/Library/Group\ Containers/HUAQ24HBR6.dev.orbstack/data 2>&1
 echo "-- Docker-Abbilder:"; docker images 2>&1
 } > "$R"

@@ -8,8 +8,8 @@ server:
       config:
         defaultEnabled: true
         private: true          # kein Teilen dieser Quelle über Links
-    - path: /quellen/briefkasten
-      name: "Briefkasten privat"
+    - path: /quellen/exchange
+      name: "Exchange Dateien (privat)"
       config:
         defaultEnabled: true
         private: true

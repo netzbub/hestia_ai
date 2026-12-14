@@ -71,7 +71,7 @@ def beitraege():
         for f in sorted(d.glob("*.md")):
             yield d.name, f
 
-PRIVAT = Path(os.environ.get("HESTIA_PRIVAT", "/Users/hubi/Documents/- Briefkasten"))
+PRIVAT = Path(os.environ.get("HESTIA_PRIVAT", "/Users/hubi/Documents/- hestia/Exchange/Dateien"))
 ENDUNGEN = {".md", ".txt", ".pdf", ".json"}
 PDFTOTEXT = "/opt/homebrew/bin/pdftotext"
 ABSCHNITT = 6000
@@ -135,7 +135,7 @@ def json_text(daten, tiefe=0) -> str:
     return "\n\n".join(teile)
 
 def ablegen(f: Path):
-    v = f.parent / "- verarbeitet"; v.mkdir(exist_ok=True)
+    v = f.parent / "verarbeitet"; v.mkdir(exist_ok=True)
     ziel = v / f.name
     if ziel.exists(): ziel = v / f"{datetime.datetime.now():%y%m%d-%H%M%S} {f.name}"
     shutil.move(str(f), str(ziel))
@@ -215,7 +215,7 @@ def main(argv=None):
             ziel = BRIEFKASTEN / "ausgabe" / projekt; ziel.mkdir(parents=True, exist_ok=True)
             md = f"Von: hestia-Auswerter · Projekt: {projekt}\nQuelle: {quelle}\n\n" + "\n".join(f"- {x['thema']}: {x['text']}" for x in frei) + "\n"
             (ziel / f.name).write_text(md, encoding="utf-8")
-        v = f.parent / "- verarbeitet"; v.mkdir(exist_ok=True); shutil.move(str(f), str(v / f.name))
+        v = f.parent / "verarbeitet"; v.mkdir(exist_ok=True); shutil.move(str(f), str(v / f.name))
         n += 1
     n += privat_verarbeiten(con, a.trocken)
     print(f"Fertig, {n} Beiträge verarbeitet." if not a.trocken else "Trockenlauf beendet.")
