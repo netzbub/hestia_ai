@@ -98,10 +98,11 @@ def abschnitte(text: str, maximal: int = ABSCHNITT):
     if stueck: yield "\n\n".join(stueck)
 
 def privat_einheiten():
-    """Dateien und Ordner im privaten Briefkasten (oberste Ebene). Nie nach ausgabe/, nie zu Claude."""
+    """Einzelne Dateien im privaten Briefkasten (oberste Ebene) für die Auswertung. Ordner gehen den Archivweg (archiv.py).
+    Nie nach ausgabe/, nie zu Claude."""
     try:
-        return sorted(p for p in PRIVAT.iterdir() if not p.name.startswith(".") and not p.name.startswith("-") and not p.name.startswith("Archiv")
-                      and (p.is_dir() or p.suffix.lower() in ENDUNGEN))
+        return sorted(p for p in PRIVAT.iterdir() if p.is_file() and not p.name.startswith(".") and not p.name.startswith("-")
+                      and p.suffix.lower() in ENDUNGEN)
     except OSError as e:
         print(f"Privater Briefkasten nicht lesbar ({PRIVAT}): {e}", file=sys.stderr)
         return []

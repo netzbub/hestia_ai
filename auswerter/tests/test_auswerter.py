@@ -36,7 +36,9 @@ class T(unittest.TestCase):
             (Path(d) / "b.docx").write_text("ignoriert", encoding="utf-8")
             A.frage_modell = lambda t: [{"thema": "x", "text": "Regel", "freigabe": True}]
             (Path(d) / "Chats").mkdir(); (Path(d) / "Chats" / "x.json").write_text("[]", encoding="utf-8")
-            self.assertEqual([p.name for p in A.privat_einheiten()], ["Chats", "a.md"])
+            self.assertEqual([p.name for p in A.privat_einheiten()], ["a.md"])   # Ordner gehen den Archivweg
+            import archiv; archiv.A.PRIVAT = Path(d)
+            self.assertEqual([p.name for p in archiv.archiv_einheiten()], ["Chats"])
             self.assertEqual([p.name for p in A.einheit_dateien(Path(d) / "Chats")], ["x.json"])
             A.ablegen(Path(d) / "a.md")
             self.assertTrue((Path(d) / "- verarbeitet" / "a.md").exists())

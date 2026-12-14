@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """hestia Archivweg: große Textmengen (zum Beispiel Chatexporte) ohne Auswertung durch das große Modell ablegen und durchsuchbar machen.
 
-Jeder Ordner im privaten Briefkasten, dessen Name mit "Archiv" beginnt, wird in Abschnitte von etwa 1200 Zeichen geteilt.
+Jeder Ordner im privaten Briefkasten (Name frei, zum Beispiel 250212-261213-Claude-Chats) wird in Abschnitte von etwa 1200 Zeichen geteilt.
+Einzelne Dateien gehen dagegen an die Auswertung durch das Sprachmodell (auswerter.py).
 Das kleine Embedding-Modell (Ollama, nur 127.0.0.1) macht aus jedem Abschnitt eine Zahlenreihe, die samt Text in der
 lokalen Datenbank (pgvector) landet. Programmcode in Chats wird vorher entfernt. Alles bleibt lokal, nichts wird freigegeben.
 
@@ -45,7 +46,7 @@ def vektor(v) -> str:
 
 def archiv_einheiten():
     try:
-        return sorted(p for p in A.PRIVAT.iterdir() if p.name.startswith("Archiv") and not p.name.startswith("."))
+        return sorted(p for p in A.PRIVAT.iterdir() if p.is_dir() and not p.name.startswith(".") and not p.name.startswith("-"))
     except OSError as e:
         print(f"Privater Briefkasten nicht lesbar ({A.PRIVAT}): {e}", file=sys.stderr)
         return []
