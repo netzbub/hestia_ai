@@ -48,6 +48,11 @@ class T(unittest.TestCase):
             teile = list(A.datei_einheiten(f, "privat/export.json"))
             self.assertEqual(len(teile), 3); self.assertTrue(teile[1][0].startswith("privat/export.json#2 Chat 1"))
             self.assertEqual(len({t[2] for t in teile}), 3)   # jeder Chat hat seine eigene Prüfsumme
+    def test_archiv_ohne_code(self):
+        import archiv
+        t = "Frage\n```python\nprint(1)\n```\nAntwort"
+        self.assertEqual(archiv.ohne_code(t), "Frage\n[Code entfernt]\nAntwort")
+        self.assertEqual(archiv.vektor([0.5, 1]), "[0.500000,1.000000]")
     def test_json_chats(self):
         daten = [{"name": "Testchat", "chat_messages": [{"sender": "human", "text": "Frage?"},
                                                          {"sender": "assistant", "text": "Antwort."}]}]

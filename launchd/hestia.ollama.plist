@@ -6,6 +6,7 @@
   <key>EnvironmentVariables</key><dict>
     <key>OLLAMA_HOST</key><string>127.0.0.1:11434</string>
     <key>HOME</key><string>/Users/hubi</string>
+    <key>OLLAMA_NUM_PARALLEL</key><string>4</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>hestia.archiv</string>
+  <key>ProgramArguments</key><array><string>/opt/homebrew/bin/python3.11</string><string>-I</string><string>/Users/hubi/git/hestia/git/auswerter/archiv.py</string></array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StandardOutPath</key><string>/Users/hubi/Documents/hestia/archiv.log</string>
+  <key>StandardErrorPath</key><string>/Users/hubi/Documents/hestia/archiv.log</string>
+</dict></plist>
