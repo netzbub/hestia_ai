@@ -40,6 +40,7 @@ The name: *Hestia*, the Greek goddess of the hearth — the fire at the centre o
 | Services | `launchd/` | Launch agents: Ollama bound to 127.0.0.1, evaluator, watchdog, file trace |
 | Watchdog | `waechter/` | Checks the services every five minutes, traces files |
 | Network lock | `little-snitch/` | Rule groups: local only, plus image downloads from GitHub |
+| Core | `kern/` | Job list, capabilities with rights levels and approvals, local API for Open WebUI |
 | Web UI | `openwebui/` | Open WebUI on `localhost:3000` talking to local Ollama |
 | Docs | `docs/` | OrbStack settings, moving to a new Mac |
 
@@ -93,6 +94,7 @@ Der Name: *Hestia*, die griechische Göttin des Herdfeuers, das im Zentrum des H
 | Dienste | `launchd/` | Launch Agents: Ollama nur auf 127.0.0.1, Auswerter, Wächter, Dateispur |
 | Wächter | `waechter/` | Prüft die Dienste alle fünf Minuten, verfolgt Dateien |
 | Netzsperre | `little-snitch/` | Regelgruppen: nur lokal, dazu Abbild-Downloads von GitHub |
+| Kern | `kern/` | Auftragsliste, Fähigkeiten mit Rechtestufen und Freigaben, lokale Schnittstelle für Open WebUI |
 | Oberfläche | `openwebui/` | Open WebUI auf `localhost:3000`, spricht mit dem lokalen Ollama |
 | Dokumentation | `docs/` | OrbStack-Einstellungen, Umzug auf einen neuen Mac |
 

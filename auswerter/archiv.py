@@ -76,11 +76,15 @@ def ablegen(con):
         A.ablegen(einheit)
     return n
 
-def suchen(con, frage: str, zahl: int):
+def suche(con, frage: str, zahl: int):
+    """Die Abschnitte mit dem ähnlichsten Sinn zur Frage: Liste aus (Abstand, Quelle, Text)."""
     v = einbetten([frage], "search_query: ")[0]
-    for quelle, text, abstand in con.execute(
+    return [(abstand, quelle, text) for quelle, text, abstand in con.execute(
             "SELECT quelle, text, embedding <=> %s::vector AS abstand FROM wissen.abschnitt ORDER BY abstand LIMIT %s",
-            (vektor(v), zahl)):
+            (vektor(v), zahl))]
+
+def suchen(con, frage: str, zahl: int):
+    for abstand, quelle, text in suche(con, frage, zahl):
         print(f"\n[{abstand:.3f}] {quelle}\n{text[:600]}")
 
 def main(argv=None):
