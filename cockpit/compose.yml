@@ -11,7 +11,7 @@ services:
     ports:
       - "127.0.0.1:8090:80"
     environment:
-      FILEBROWSER_ADMIN_PASSWORD: ${HESTIA_COCKPIT_PASSWORT:?Kennwort fehlt, Start nur über start.sh}
+      FILEBROWSER_ADMIN_PASSWORD: ${HESTIA_COCKPIT_PASSWORT:-}   # leer = Kennwort bleibt, wie es in der Oberfläche gesetzt wurde
     volumes:
       - ./data:/home/filebrowser/data
       # Quellen: links der Ordner auf dem Mac, rechts der Pfad im Cockpit (muss zu config.yaml passen)
