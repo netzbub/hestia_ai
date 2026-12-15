@@ -1,7 +1,7 @@
 import os, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import emlx, kontakte, abgleich
+import emlx, kontakte, abgleich, anhaenge
 
 MAIL = (b"Message-ID: <ABC@Beispiel.Test>\r\nDate: Tue, 11 Feb 2025 09:30:00 +0100\r\nFrom: Erika Beispiel <erika@example.org>\r\n"
         b"To: Max Muster <max@example.org>\r\nSubject: =?UTF-8?B?QW5mcmFnZSBmw7xyIFBsYW4=?=\r\n\r\nText")
@@ -42,6 +42,13 @@ class T(unittest.TestCase):
             c.commit(); c.close()
             self.assertEqual(list(kontakte.kontakte(db)), [("erika@example.org", "Erika Beispiel", "Büro X")])
             self.assertEqual(kontakte.datenbanken(Path(d)), [db])
+    def test_gruppen(self):
+        g = abgleich.gruppen([(("k", "A"), ("k", "B")), (("k", "B"), ("k", "C")), (("k", "X"), ("k", "Y"))])
+        self.assertEqual(sorted(len(x) for x in g), [2, 3])
+    def test_anhang_ordner(self):
+        self.assertEqual(anhaenge.anhang_ordner("/w", "K/INBOX.mbox/U/Data/3/2/Messages/123.partial.emlx"), "/w/K/INBOX.mbox/U/Data/3/2/Attachments/123")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(anhaenge.vorhanden(d)); open(os.path.join(d, "x"), "w").close(); self.assertTrue(anhaenge.vorhanden(d))
     def test_beziehung(self):
         self.assertEqual(abgleich.beziehung(5, 5, 5), "gleich"); self.assertEqual(abgleich.beziehung(5, 8, 5), "A steckt ganz in B")
         self.assertEqual(abgleich.beziehung(8, 5, 5), "B steckt ganz in A"); self.assertEqual(abgleich.beziehung(8, 9, 6), "überlappend")

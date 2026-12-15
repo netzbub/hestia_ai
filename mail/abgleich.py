@@ -32,13 +32,38 @@ def beziehung(na: int, nb: int, beide: int) -> str:
     if beide == nb: return "B steckt ganz in A"
     return "überlappend"
 
+def gruppen(paare):
+    """Fasst Ordner, die als Kopien voneinander gelten, zu Gruppen zusammen (Vereinigung über die Paare). Rückgabe: Liste von Mengen."""
+    eltern = {}
+    def wurzel(x):
+        while eltern.setdefault(x, x) != x:
+            eltern[x] = eltern[eltern[x]]; x = eltern[x]
+        return x
+    for a, b in paare:
+        eltern[wurzel(a)] = wurzel(b)
+    teile = {}
+    for x in list(eltern): teile.setdefault(wurzel(x), set()).add(x)
+    return list(teile.values())
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("kopie"); ap.add_argument("--min-anteil", type=float, default=0.8); ap.add_argument("--max", type=int, default=200)
     ap.add_argument("--zusammenfassung", action="store_true", help="nur Anzahl der Paare je Beziehung, ohne Ordnernamen")
+    ap.add_argument("--gruppen", action="store_true", help="Ordner zu Kopiergruppen zusammenfassen, nur Zahlen")
     a = ap.parse_args(argv)
     import auswerter as A
     con = A.verbinden()
+    if a.gruppen:
+        paare = [((ka, oa), (kb, ob)) for ka, oa, _, kb, ob, _, _ in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": 10**9})]
+        g = gruppen(paare)
+        ordner_gesamt = con.execute("SELECT count(*) FROM (SELECT DISTINCT konto, ordner FROM mail.nachricht WHERE kopie=%s) x", (a.kopie,)).fetchone()[0]
+        ids = con.execute("SELECT count(*), count(DISTINCT message_id) FROM mail.nachricht WHERE kopie=%s AND message_id <> ''", (a.kopie,)).fetchone()
+        in_gruppen = sum(len(x) for x in g)
+        print(f"Ordner gesamt: {ordner_gesamt}, davon in Kopiergruppen: {in_gruppen}, ohne Gegenstück: {ordner_gesamt - in_gruppen}")
+        print(f"Kopiergruppen: {len(g)}, größte Gruppe: {max((len(x) for x in g), default=0)} Ordner")
+        for größe, anzahl in sorted({len(x): sum(1 for y in g if len(y) == len(x)) for x in g}.items()): print(f"  Gruppen mit {größe} Ordnern: {anzahl}")
+        print(f"Mails mit Message-ID: {ids[0]}, verschiedene Message-IDs: {ids[1]}, Mehrfach-Exemplare: {ids[0] - ids[1]}")
+        return
     if a.zusammenfassung:
         summe = {}
         for _, _, na, _, _, nb, beide in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": 10**9}):
