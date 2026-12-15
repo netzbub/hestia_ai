@@ -35,9 +35,17 @@ def beziehung(na: int, nb: int, beide: int) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("kopie"); ap.add_argument("--min-anteil", type=float, default=0.8); ap.add_argument("--max", type=int, default=200)
+    ap.add_argument("--zusammenfassung", action="store_true", help="nur Anzahl der Paare je Beziehung, ohne Ordnernamen")
     a = ap.parse_args(argv)
     import auswerter as A
     con = A.verbinden()
+    if a.zusammenfassung:
+        summe = {}
+        for _, _, na, _, _, nb, beide in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": 10**9}):
+            summe[beziehung(na, nb, beide)] = summe.get(beziehung(na, nb, beide), 0) + 1
+        print(f"Ordnerpaare mit mindestens {a.min_anteil:.0%} gemeinsamen Mails: {sum(summe.values())}")
+        for k, v in sorted(summe.items(), key=lambda x: -x[1]): print(f"  {k}: {v}")
+        return
     print(f"{'Konto/Ordner A':45} {'nA':>7} | {'Konto/Ordner B':45} {'nB':>7} {'beide':>7}  Beziehung")
     for ka, oa, na, kb, ob, nb, beide in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": a.max}):
         print(f"{(ka[:8] + '/' + oa)[:45]:45} {na:>7} | {(kb[:8] + '/' + ob)[:45]:45} {nb:>7} {beide:>7}  {beziehung(na, nb, beide)}")
