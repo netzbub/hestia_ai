@@ -48,12 +48,21 @@ def main(argv=None):
         import auswerter as A
         con = A.verbinden(); con.execute(TABELLE); con.commit()
     zaehler, start, paket = {}, time.time(), []
+    EINFUEGEN = ("INSERT INTO mail.nachricht (kopie,konto,ordner,datei,message_id,datum,von,an,cc,betreff,groesse,teilweise) "
+                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (kopie, datei) DO NOTHING")
     def speichern():
         if con and paket:
-            with con.cursor() as c:
-                c.executemany("INSERT INTO mail.nachricht (kopie,konto,ordner,datei,message_id,datum,von,an,cc,betreff,groesse,teilweise) "
-                              "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (kopie, datei) DO NOTHING", paket)
-            con.commit()
+            try:
+                with con.cursor() as c: c.executemany(EINFUEGEN, paket)
+                con.commit()
+            except Exception:   # Ein Datensatz macht das Paket kaputt: einzeln speichern und nur den schlechten überspringen
+                con.rollback()
+                for zeile in paket:
+                    try:
+                        with con.cursor() as c: c.execute(EINFUEGEN, zeile)
+                        con.commit()
+                    except Exception as e:
+                        con.rollback(); print(f"nicht gespeichert: {zeile[3]} ({e})", file=sys.stderr)
         paket.clear()
     n = 0
     for pfad in dateien(wurzel):

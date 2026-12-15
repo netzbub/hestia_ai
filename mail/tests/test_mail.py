@@ -24,6 +24,11 @@ class T(unittest.TestCase):
             p = os.path.join(d, "k.emlx"); open(p, "wb").write(str(len(kaputt)).encode() + b"\n" + kaputt)
             k = emlx.lies_kopf(p)
             self.assertEqual(k["von"], "x@example.org"); self.assertEqual(k["message_id"], "a")
+    def test_nul_zeichen_in_kopfzeile(self):
+        roh = b"Message-ID: <a@b>\r\nSubject: Test\x00Ende\r\nFrom: x@example.org\r\n\r\nText"
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "n.emlx"); open(p, "wb").write(str(len(roh)).encode() + b"\n" + roh)
+            self.assertNotIn("\x00", emlx.lies_kopf(p)["betreff"])
     def test_ordnerpfad(self):
         self.assertEqual(emlx.ordner_aus_pfad("UUID/Projekte.mbox/250210 Kiba.mbox/ABC/Data/0/1/Messages/5.emlx"), ("UUID", "Projekte/250210 Kiba"))
         self.assertEqual(emlx.ordner_aus_pfad("UUID/INBOX.mbox/ABC/Data/Messages/5.emlx"), ("UUID", "INBOX"))

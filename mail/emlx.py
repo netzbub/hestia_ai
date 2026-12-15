@@ -14,7 +14,7 @@ def _text(wert) -> str:
         roh = str(make_header(decode_header(roh)))
     except Exception:
         pass
-    return " ".join(roh.split())
+    return " ".join(roh.replace("\x00", "").split())   # NUL-Zeichen kann die Datenbank nicht speichern
 
 def message_id(roh) -> str:
     m = re.search(r"<([^>]+)>", _text(roh))
