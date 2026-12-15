@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""hestia Ordnerabgleich: Welche Postfach-Ordner enthalten dieselben Mails? Es wird nichts verschoben und nichts verändert.
+
+Zwei Ordner gelten als verwandt, wenn viele Mails dieselbe Message-ID tragen. Der Bericht nennt je Paar: nur in A, nur in B, in beiden.
+Aufruf:  abgleich.py <Name der gelesenen Kopie> [--min-anteil 0.8] [--max 200]
+"""
+import argparse, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "auswerter"))
+
+SQL = """
+WITH m AS (
+  SELECT konto, ordner, message_id FROM mail.nachricht
+  WHERE kopie = %(kopie)s AND message_id IS NOT NULL AND message_id <> ''
+  GROUP BY konto, ordner, message_id),
+n AS (SELECT konto, ordner, count(*) AS anzahl FROM m GROUP BY konto, ordner),
+paar AS (
+  SELECT a.konto AS ka, a.ordner AS oa, b.konto AS kb, b.ordner AS ob, count(*) AS beide
+  FROM m a JOIN m b ON a.message_id = b.message_id AND (a.konto, a.ordner) < (b.konto, b.ordner)
+  GROUP BY 1, 2, 3, 4)
+SELECT paar.ka, paar.oa, na.anzahl, paar.kb, paar.ob, nb.anzahl, paar.beide
+FROM paar
+JOIN n na ON na.konto = paar.ka AND na.ordner = paar.oa
+JOIN n nb ON nb.konto = paar.kb AND nb.ordner = paar.ob
+WHERE paar.beide::float / LEAST(na.anzahl, nb.anzahl) >= %(anteil)s
+ORDER BY paar.beide DESC LIMIT %(max)s
+"""
+
+def beziehung(na: int, nb: int, beide: int) -> str:
+    if na == nb == beide: return "gleich"
+    if beide == na: return "A steckt ganz in B"
+    if beide == nb: return "B steckt ganz in A"
+    return "überlappend"
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("kopie"); ap.add_argument("--min-anteil", type=float, default=0.8); ap.add_argument("--max", type=int, default=200)
+    a = ap.parse_args(argv)
+    import auswerter as A
+    con = A.verbinden()
+    print(f"{'Konto/Ordner A':45} {'nA':>7} | {'Konto/Ordner B':45} {'nB':>7} {'beide':>7}  Beziehung")
+    for ka, oa, na, kb, ob, nb, beide in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": a.max}):
+        print(f"{(ka[:8] + '/' + oa)[:45]:45} {na:>7} | {(kb[:8] + '/' + ob)[:45]:45} {nb:>7} {beide:>7}  {beziehung(na, nb, beide)}")
+
+if __name__ == "__main__":
+    main()

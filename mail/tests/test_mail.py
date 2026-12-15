@@ -1,0 +1,38 @@
+import os, sqlite3, sys, tempfile, unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import emlx, kontakte, abgleich
+
+MAIL = (b"Message-ID: <ABC@Beispiel.Test>\r\nDate: Tue, 11 Feb 2025 09:30:00 +0100\r\nFrom: Erika Beispiel <erika@example.org>\r\n"
+        b"To: Max Muster <max@example.org>\r\nSubject: =?UTF-8?B?QW5mcmFnZSBmw7xyIFBsYW4=?=\r\n\r\nText")
+
+class T(unittest.TestCase):
+    def test_emlx_kopf(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "1.emlx"); open(p, "wb").write(str(len(MAIL)).encode() + b"\n" + MAIL + b"\n<?xml version='1.0'?><plist/>")
+            k = emlx.lies_kopf(p)
+            self.assertEqual(k["message_id"], "abc@beispiel.test"); self.assertEqual(k["betreff"], "Anfrage für Plan")
+            self.assertEqual(k["datum"].year, 2025); self.assertFalse(k["teilweise"])
+            q = os.path.join(d, "2.partial.emlx"); os.rename(p, q); self.assertTrue(emlx.lies_kopf(q)["teilweise"])
+    def test_emlx_defekt_wirft_nicht(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.emlx"); open(p, "wb").write(b"kein Mailkopf")
+            self.assertEqual(emlx.lies_kopf(p)["message_id"], "")
+    def test_ordnerpfad(self):
+        self.assertEqual(emlx.ordner_aus_pfad("UUID/Projekte.mbox/250210 Kiba.mbox/ABC/Data/0/1/Messages/5.emlx"), ("UUID", "Projekte/250210 Kiba"))
+        self.assertEqual(emlx.ordner_aus_pfad("UUID/INBOX.mbox/ABC/Data/Messages/5.emlx"), ("UUID", "INBOX"))
+    def test_kontakte(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / "AddressBook-v22.abcddb"; c = sqlite3.connect(db)
+            c.executescript("CREATE TABLE ZABCDRECORD (Z_PK INTEGER PRIMARY KEY, ZFIRSTNAME TEXT, ZLASTNAME TEXT, ZORGANIZATION TEXT);"
+                            "CREATE TABLE ZABCDEMAILADDRESS (Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZADDRESS TEXT);"
+                            "INSERT INTO ZABCDRECORD VALUES (1,'Erika','Beispiel','Büro X');"
+                            "INSERT INTO ZABCDEMAILADDRESS VALUES (1,1,'Erika@Example.org');")
+            c.commit(); c.close()
+            self.assertEqual(list(kontakte.kontakte(db)), [("erika@example.org", "Erika Beispiel", "Büro X")])
+            self.assertEqual(kontakte.datenbanken(Path(d)), [db])
+    def test_beziehung(self):
+        self.assertEqual(abgleich.beziehung(5, 5, 5), "gleich"); self.assertEqual(abgleich.beziehung(5, 8, 5), "A steckt ganz in B")
+        self.assertEqual(abgleich.beziehung(8, 5, 5), "B steckt ganz in A"); self.assertEqual(abgleich.beziehung(8, 9, 6), "überlappend")
+
+unittest.main() if __name__ == "__main__" else None
