@@ -18,6 +18,12 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "x.emlx"); open(p, "wb").write(b"kein Mailkopf")
             self.assertEqual(emlx.lies_kopf(p)["message_id"], "")
+    def test_kaputte_kopfzeilen(self):
+        kaputt = b"Message-ID: <<a>>\r\nCc: <a@b>, <\r\nSubject: =?UTF-8?Q?abc\r\nFrom: x@example.org\r\n\r\nText"
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.emlx"); open(p, "wb").write(str(len(kaputt)).encode() + b"\n" + kaputt)
+            k = emlx.lies_kopf(p)
+            self.assertEqual(k["von"], "x@example.org"); self.assertEqual(k["message_id"], "a")
     def test_ordnerpfad(self):
         self.assertEqual(emlx.ordner_aus_pfad("UUID/Projekte.mbox/250210 Kiba.mbox/ABC/Data/0/1/Messages/5.emlx"), ("UUID", "Projekte/250210 Kiba"))
         self.assertEqual(emlx.ordner_aus_pfad("UUID/INBOX.mbox/ABC/Data/Messages/5.emlx"), ("UUID", "INBOX"))
