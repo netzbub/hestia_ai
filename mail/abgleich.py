@@ -50,11 +50,13 @@ def main(argv=None):
     ap.add_argument("kopie"); ap.add_argument("--min-anteil", type=float, default=0.8); ap.add_argument("--max", type=int, default=200)
     ap.add_argument("--zusammenfassung", action="store_true", help="nur Anzahl der Paare je Beziehung, ohne Ordnernamen")
     ap.add_argument("--gruppen", action="store_true", help="Ordner zu Kopiergruppen zusammenfassen, nur Zahlen")
+    ap.add_argument("--streng", action="store_true", help="bei --gruppen nur Ordner mit genau denselben Mails zusammenfassen")
     a = ap.parse_args(argv)
     import auswerter as A
     con = A.verbinden()
     if a.gruppen:
-        paare = [((ka, oa), (kb, ob)) for ka, oa, _, kb, ob, _, _ in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": 10**9})]
+        paare = [((ka, oa), (kb, ob)) for ka, oa, na, kb, ob, nb, beide in con.execute(SQL, {"kopie": a.kopie, "anteil": a.min_anteil, "max": 10**9})
+                 if not a.streng or beziehung(na, nb, beide) == "gleich"]
         g = gruppen(paare)
         ordner_gesamt = con.execute("SELECT count(*) FROM (SELECT DISTINCT konto, ordner FROM mail.nachricht WHERE kopie=%s) x", (a.kopie,)).fetchone()[0]
         ids = con.execute("SELECT count(*), count(DISTINCT message_id) FROM mail.nachricht WHERE kopie=%s AND message_id <> ''", (a.kopie,)).fetchone()

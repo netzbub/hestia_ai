@@ -38,7 +38,7 @@ def lies_kopf(pfad: str, max_bytes: int = KOPF_BYTES) -> dict:
     except Exception:
         pass
     return {"message_id": message_id(kopf["Message-ID"]), "datum": datum, "von": _text(kopf["From"]), "an": _text(kopf["To"]),
-            "cc": _text(kopf["Cc"]), "betreff": _text(kopf["Subject"]), "groesse": os.path.getsize(pfad),
+            "cc": _text(kopf["Cc"]), "betreff": _text(kopf["Subject"]), "inhaltstyp": _text(kopf["Content-Type"]).lower(), "groesse": os.path.getsize(pfad),
             "teilweise": pfad.endswith(".partial.emlx")}
 
 def ordner_aus_pfad(relativ: str):
