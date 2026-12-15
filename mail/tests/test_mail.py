@@ -1,7 +1,7 @@
 import os, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import emlx, kontakte, abgleich, anhaenge, konten
+import emlx, kontakte, abgleich, anhaenge, konten, wahrheit
 
 MAIL = (b"Message-ID: <ABC@Beispiel.Test>\r\nDate: Tue, 11 Feb 2025 09:30:00 +0100\r\nFrom: Erika Beispiel <erika@example.org>\r\n"
         b"To: Max Muster <max@example.org>\r\nSubject: =?UTF-8?B?QW5mcmFnZSBmw7xyIFBsYW4=?=\r\n\r\nText")
@@ -54,6 +54,18 @@ class T(unittest.TestCase):
                             "INSERT INTO ZACCOUNTTYPE VALUES (1,'IMAP');INSERT INTO ZACCOUNT VALUES (1,'abc-123','Provider A',1);")
             c.commit(); c.close()
             self.assertEqual(konten.beschreibungen(db), {"ABC-123": ("Provider A", "IMAP")})
+    def test_kategorien(self):
+        k = {"erika@example.org"}
+        f = lambda von, an, b, o="INBOX": wahrheit.kategorie(von, an, b, o, k)
+        self.assertEqual(f("Erika <erika@example.org>", "x@y.de", "Hallo"), "adressbuch")
+        self.assertEqual(f("service@paypal.com", "x@y.de", "Zahlung"), "bank_zahlung")
+        self.assertEqual(f("noreply@dhl.de", "x@y.de", "Ihr Paket"), "paket_lieferung")
+        self.assertEqual(f("shop@beispiel.de", "x@y.de", "Ihre Rechnung Nr. 5"), "rechnung_beleg")
+        self.assertEqual(f("a@b.de", "x@y.de", "Plan", "INBOX/PROJEKTE/250210 Test"), "projekt_ordner")
+        self.assertEqual(f("a@b.de", "x@y.de", "250210 Plan"), "projekt_nummer")
+        self.assertEqual(f("news@shop.de", "x@y.de", "Black Friday Angebot"), "werbung_wahrscheinlich")
+        self.assertEqual(f("a@b.de", "x@y.de", "Frage"), "sonstige")
+        self.assertEqual(f("erika@example.org", "x@y.de", "Newsletter Angebot"), "adressbuch")   # geschützt vor Werbung
     def test_gruppen(self):
         g = abgleich.gruppen([(("k", "A"), ("k", "B")), (("k", "B"), ("k", "C")), (("k", "X"), ("k", "Y"))])
         self.assertEqual(sorted(len(x) for x in g), [2, 3])
