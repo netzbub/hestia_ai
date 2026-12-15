@@ -25,18 +25,23 @@ def vorhanden(ordner: str) -> bool:
         return False
 
 def erwartet(inhaltstyp: str) -> bool:
-    return "multipart/mixed" in inhaltstyp
+    """Vorsichtig: Alles außer reinem Text und Text mit Alternativfassung gilt als Mail mit möglichem Anhang (auch eingebettete Bilder)."""
+    t = inhaltstyp.strip().lower()
+    return not (t == "" or t.startswith("text/") or t.startswith("multipart/alternative"))
 
 RISIKO = ("SELECT count(*) FROM (SELECT message_id FROM mail.nachricht WHERE kopie=%s AND message_id <> '' GROUP BY message_id "
           "HAVING bool_and(coalesce(teilweise AND anhang_erwartet AND NOT anhang_lokal, false))) x")
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("kopie"); ap.add_argument("--name", required=True); a = ap.parse_args(argv)
+    ap = argparse.ArgumentParser(); ap.add_argument("kopie"); ap.add_argument("--name", required=True)
+    ap.add_argument("--neu", action="store_true", help="alle Werte dieser Kopie neu berechnen"); a = ap.parse_args(argv)
     wurzel = str(Path(a.kopie).expanduser().resolve())
     import auswerter as A
     con = A.verbinden()
     con.execute("ALTER TABLE mail.nachricht ADD COLUMN IF NOT EXISTS anhang_lokal boolean")
     con.execute("ALTER TABLE mail.nachricht ADD COLUMN IF NOT EXISTS anhang_erwartet boolean"); con.commit()
+    if a.neu:
+        con.execute("UPDATE mail.nachricht SET anhang_erwartet=NULL, anhang_lokal=NULL WHERE kopie=%s", (a.name,)); con.commit()
     zeilen = con.execute("SELECT id, datei FROM mail.nachricht WHERE kopie=%s AND teilweise AND anhang_erwartet IS NULL", (a.name,)).fetchall()
     print(f"{len(zeilen)} teilweise geladene Mails zu prüfen", flush=True)
     paket = []

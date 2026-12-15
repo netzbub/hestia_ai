@@ -1,7 +1,7 @@
 import os, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import emlx, kontakte, abgleich, anhaenge
+import emlx, kontakte, abgleich, anhaenge, konten
 
 MAIL = (b"Message-ID: <ABC@Beispiel.Test>\r\nDate: Tue, 11 Feb 2025 09:30:00 +0100\r\nFrom: Erika Beispiel <erika@example.org>\r\n"
         b"To: Max Muster <max@example.org>\r\nSubject: =?UTF-8?B?QW5mcmFnZSBmw7xyIFBsYW4=?=\r\n\r\nText")
@@ -42,6 +42,18 @@ class T(unittest.TestCase):
             c.commit(); c.close()
             self.assertEqual(list(kontakte.kontakte(db)), [("erika@example.org", "Erika Beispiel", "Büro X")])
             self.assertEqual(kontakte.datenbanken(Path(d)), [db])
+    def test_anhang_erwartet_vorsichtig(self):
+        for typ, soll in [("text/plain; charset=utf-8", False), ("multipart/alternative; boundary=x", False), ("multipart/mixed; boundary=x", True),
+                          ("multipart/related; boundary=x", True), ("application/pdf", True), ("multipart/signed; protocol=x", True), ("", False)]:
+            self.assertEqual(anhaenge.erwartet(typ), soll, typ)
+    def test_konten(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / "Accounts4.sqlite"; c = sqlite3.connect(db)
+            c.executescript("CREATE TABLE ZACCOUNTTYPE (Z_PK INTEGER PRIMARY KEY, ZACCOUNTTYPEDESCRIPTION TEXT);"
+                            "CREATE TABLE ZACCOUNT (Z_PK INTEGER PRIMARY KEY, ZIDENTIFIER TEXT, ZACCOUNTDESCRIPTION TEXT, ZACCOUNTTYPE INTEGER);"
+                            "INSERT INTO ZACCOUNTTYPE VALUES (1,'IMAP');INSERT INTO ZACCOUNT VALUES (1,'abc-123','Provider A',1);")
+            c.commit(); c.close()
+            self.assertEqual(konten.beschreibungen(db), {"ABC-123": ("Provider A", "IMAP")})
     def test_gruppen(self):
         g = abgleich.gruppen([(("k", "A"), ("k", "B")), (("k", "B"), ("k", "C")), (("k", "X"), ("k", "Y"))])
         self.assertEqual(sorted(len(x) for x in g), [2, 3])
