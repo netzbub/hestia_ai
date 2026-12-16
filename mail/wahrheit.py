@@ -47,9 +47,18 @@ WHERE n.kopie = %(kopie)s AND n.message_id <> ''
 GROUP BY n.message_id
 """
 
+SQL_POSTEINGANG = """
+SELECT n.message_id, min(left(n.konto, 8)), 1, min(n.von), min(n.an), min(n.betreff), min(n.ordner), min(n.datum)
+FROM mail.nachricht n
+WHERE n.kopie = %(kopie)s AND n.konto LIKE %(wahr)s AND n.ordner = 'INBOX' AND n.message_id <> ''
+  AND NOT EXISTS (SELECT 1 FROM mail.nachricht o WHERE o.kopie = n.kopie AND o.konto = n.konto AND o.ordner <> 'INBOX' AND o.message_id = n.message_id)
+GROUP BY n.message_id
+"""
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("kopie"); ap.add_argument("wahrheit"); ap.add_argument("--liste"); ap.add_argument("--zahl", type=int, default=40)
+    ap.add_argument("--posteingang", action="store_true", help="statt der Mails nur in Kopien: die Mails im Posteingang des Kontos, die in keinem Unterordner stehen")
     a = ap.parse_args(argv)
     import auswerter as A
     con = A.verbinden()
@@ -57,13 +66,13 @@ def main(argv=None):
     wahr = a.wahrheit + "%"
     in_wahrheit = con.execute("SELECT count(DISTINCT message_id) FROM mail.nachricht WHERE kopie=%s AND konto LIKE %s AND message_id <> ''", (a.kopie, wahr)).fetchone()[0]
     zaehler, proben = {}, []
-    for mid, konto, nkonten, von, an, betreff, ordner, datum in con.execute(SQL, {"kopie": a.kopie, "wahr": wahr}):
+    for mid, konto, nkonten, von, an, betreff, ordner, datum in con.execute(SQL_POSTEINGANG if a.posteingang else SQL, {"kopie": a.kopie, "wahr": wahr}):
         k = kategorie(von or "", an or "", betreff or "", ordner or "", kontakte)
         zaehler[k] = zaehler.get(k, 0) + 1
         if a.liste == k and len(proben) < a.zahl: proben.append((datum, von, betreff, ordner))
     gesamt = sum(zaehler.values())
     print(f"Verschiedene Mails im Wahrheits-Konto: {in_wahrheit}; Adressen im Adressbuch: {len(kontakte)}")
-    print(f"Mails, die es nur in Kopien gibt (nicht in der Wahrheit): {gesamt}")
+    print(("Mails im Posteingang, die in keinem Unterordner stehen: " if a.posteingang else "Mails, die es nur in Kopien gibt (nicht in der Wahrheit): ") + str(gesamt))
     for k, v in sorted(zaehler.items(), key=lambda x: -x[1]): print(f"  {k}: {v} ({v / max(gesamt, 1):.0%})")
     for datum, von, betreff, ordner in sorted(proben, key=lambda x: str(x[0])):
         print(f"{str(datum)[:10]} | {(von or '')[:40]} | {(betreff or '')[:60]} | {ordner}")

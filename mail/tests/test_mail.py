@@ -1,7 +1,7 @@
 import os, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import emlx, kontakte, abgleich, anhaenge, konten, wahrheit
+import emlx, kontakte, abgleich, anhaenge, konten, wahrheit, baum
 
 MAIL = (b"Message-ID: <ABC@Beispiel.Test>\r\nDate: Tue, 11 Feb 2025 09:30:00 +0100\r\nFrom: Erika Beispiel <erika@example.org>\r\n"
         b"To: Max Muster <max@example.org>\r\nSubject: =?UTF-8?B?QW5mcmFnZSBmw7xyIFBsYW4=?=\r\n\r\nText")
@@ -66,6 +66,10 @@ class T(unittest.TestCase):
         self.assertEqual(f("news@shop.de", "x@y.de", "Black Friday Angebot"), "werbung_wahrscheinlich")
         self.assertEqual(f("a@b.de", "x@y.de", "Frage"), "sonstige")
         self.assertEqual(f("erika@example.org", "x@y.de", "Newsletter Angebot"), "adressbuch")   # geschützt vor Werbung
+    def test_baum(self):
+        z = baum.baum_zeilen({"INBOX": 5, "INBOX/PROJEKTE/A": 3, "INBOX/PROJEKTE/B": 2, "Archiv": 1}, tiefe=3)
+        self.assertIn("INBOX  [5 + 5 in Unterordnern]", z); self.assertIn("    PROJEKTE  [0 + 5 in Unterordnern]", z); self.assertIn("        A  [3]", z)
+        self.assertEqual(len(baum.baum_zeilen({"a/b/c/d/e": 1}, tiefe=2)), 2)
     def test_gruppen(self):
         g = abgleich.gruppen([(("k", "A"), ("k", "B")), (("k", "B"), ("k", "C")), (("k", "X"), ("k", "Y"))])
         self.assertEqual(sorted(len(x) for x in g), [2, 3])
