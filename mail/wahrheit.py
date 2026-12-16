@@ -65,11 +65,15 @@ def main(argv=None):
     kontakte = {r[0] for r in con.execute("SELECT adresse FROM wissen.kontakt_adresse")}
     wahr = a.wahrheit + "%"
     in_wahrheit = con.execute("SELECT count(DISTINCT message_id) FROM mail.nachricht WHERE kopie=%s AND konto LIKE %s AND message_id <> ''", (a.kopie, wahr)).fetchone()[0]
-    zaehler, proben = {}, []
+    zaehler, proben, je_absender = {}, [], {}
     for mid, konto, nkonten, von, an, betreff, ordner, datum in con.execute(SQL_POSTEINGANG if a.posteingang else SQL, {"kopie": a.kopie, "wahr": wahr}):
         k = kategorie(von or "", an or "", betreff or "", ordner or "", kontakte)
         zaehler[k] = zaehler.get(k, 0) + 1
-        if a.liste == k and len(proben) < a.zahl: proben.append((datum, von, betreff, ordner))
+        if a.liste == k and len(proben) < a.zahl:
+            absender = next(iter(sorted(adressen(von))), "")
+            if je_absender.get(absender, 0) < 5:   # von demselben Absender höchstens fünf Beispiele
+                je_absender[absender] = je_absender.get(absender, 0) + 1
+                proben.append((datum, von, betreff, ordner))
     gesamt = sum(zaehler.values())
     print(f"Verschiedene Mails im Wahrheits-Konto: {in_wahrheit}; Adressen im Adressbuch: {len(kontakte)}")
     print(("Mails im Posteingang, die in keinem Unterordner stehen: " if a.posteingang else "Mails, die es nur in Kopien gibt (nicht in der Wahrheit): ") + str(gesamt))

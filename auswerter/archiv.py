@@ -11,6 +11,7 @@ Suchen:   archiv.py --frage "Was habe ich zu Little Snitch und Ollama beschlosse
 """
 import argparse, hashlib, json, re, sys, time, urllib.request
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # mit python -I gehört der eigene Ordner nicht zum Suchpfad
 import auswerter as A
 
 EMBED_MODELL = "nomic-embed-text"
