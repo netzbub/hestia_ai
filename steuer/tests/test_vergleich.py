@@ -43,6 +43,16 @@ class T(unittest.TestCase):
             puffer = io.StringIO()
             with contextlib.redirect_stdout(puffer): V.main(["--zeige", ziel])
             self.assertIn("Abweichung fehlt: 1", puffer.getvalue())
+    def test_ursachen_zahlen(self):
+        with tempfile.TemporaryDirectory() as t:
+            o, a = os.path.join(t, "o.xlsx"), os.path.join(t, "a.xlsx")
+            mappe(o, "Orig", ORIG[:3] + [["004", dt.datetime(2025, 3, 4), -7.0, "Bahn", "DE04", "Lastschrift", "Ticket", "PP Büro"]])
+            mappe(a, "Akt", [ORIG[0], ORIG[1], ORIG[2][:3] + ["Rewe"] + ORIG[2][4:],        # Text einer anderen Zeile
+                             ["004", dt.datetime(2025, 4, 3), -7.0, "Bahn", "DE04", "Lastschrift", "Ticket", "PP Büro"]])  # Tag und Monat vertauscht
+            ko, orig = V.lade(o, "Orig"); ka, akt = V.lade(a, "Akt")
+            funde, z = V.vergleiche(orig, akt, (), ko, ka)
+            self.assertEqual(z["verschoben?, davon Datum mit vertauschtem Tag und Monat"], 1)
+            self.assertEqual(z["Text anders, davon Text aus einer anderen Zeile des Originals"], 1)
     def test_blattnamen_listen_und_meldungen(self):
         import io, contextlib
         with tempfile.TemporaryDirectory() as t:

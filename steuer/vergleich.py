@@ -77,6 +77,7 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
     felder = [f for f in BASIS if f in kopf_o and f in kopf_a]
     if "datum" not in felder or "betrag" not in felder: sys.exit("Spalten Datum und Betrag müssen in beiden Blättern vorkommen.")
     texte = [f for f in TEXTE if f in kopf_o and f in kopf_a]
+    alle_texte = {f: {wert(f, r.get(f)) for r in orig} - {""} for f in texte}
     ga, gc = defaultdict(list), defaultdict(list)
     for r in orig: ga[schluessel(r, felder)].append(r)
     for r in akt: gc[schluessel(r, felder)].append(r)
@@ -91,7 +92,9 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
             a = max(la, key=lambda x: sum(vertraeglich(x.get(f), c.get(f)) for f in texte))
             la.remove(a); lc.remove(c)
             abw = text_abweichungen(a, c, texte)
-            if abw: funde.append(("Text anders", c["_zeile"], a["_zeile"], ", ".join(abw), a, c))
+            if abw:
+                fremd = [f for f in abw if wert(f, c.get(f)) in alle_texte[f] and wert(f, c.get(f)) != wert(f, a.get(f))]
+                funde.append(("Text anders", c["_zeile"], a["_zeile"], ", ".join(abw) + (" [Text aus anderer Zeile des Originals: " + ", ".join(fremd) + "]" if fremd else ""), a, c))
             else:
                 ok += 1
                 text_ok_ergaenzt += any(sauber(a.get(f)) != sauber(c.get(f)) for f in texte)
@@ -121,12 +124,41 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
                 "davon mit ergänztem Text": text_ok_ergaenzt, "Zeilen aus der neuen Quelle": neu_gefunden}
     for art in ("fehlt", "doppelt", "unbekannt", "Text anders", "verschoben?"):
         zusammen["Abweichung " + art] = sum(1 for f in funde if f[0] == art)
+    zusammen.update(zusatz_auswertung(funde, akt, neu, felder))
     nach_feld = defaultdict(int)
     for f in funde:
         if f[0] == "verschoben?": nach_feld[f[3] or "(keins)"] += 1
     for feld, n in sorted(nach_feld.items(), key=lambda x: -x[1]):
         zusammen[f"  verschoben?, anders in: {feld}"] = n
     return funde, zusammen
+
+def tag_monat_vertauscht(alt, neu) -> bool:
+    return isinstance(alt, datetime.date) and isinstance(neu, datetime.date) and alt.day <= 12 and alt.day != alt.month \
+        and datetime.date(alt.year, alt.day, alt.month) == neu
+
+def zusatz_auswertung(funde, akt, neu, felder) -> dict:
+    """Zusätzliche Zahlen, die helfen, die Ursache der Abweichungen zu erkennen. Keine Namen, nur Zählungen."""
+    z = {}
+    verschoben = [f for f in funde if f[0] == "verschoben?"]
+    z["verschoben?, davon Datum mit vertauschtem Tag und Monat"] = sum(1 for f in verschoben if tag_monat_vertauscht(wert("datum", f[4].get("datum")), wert("datum", f[5].get("datum"))))
+    z["verschoben?, davon Betrag mit umgedrehtem Vorzeichen"] = sum(1 for f in verschoben if wert("betrag", f[4].get("betrag")) is not None
+                                                                   and wert("betrag", f[5].get("betrag")) == -wert("betrag", f[4].get("betrag")))
+    z["Text anders, davon Text aus einer anderen Zeile des Originals"] = sum(1 for f in funde if f[0] == "Text anders" and "[Text aus anderer Zeile" in f[3])
+    z["Text anders, sonst (vermutlich deine eigene Änderung)"] = sum(1 for f in funde if f[0] == "Text anders" and "[Text aus anderer Zeile" not in f[3])
+    unbekannt = [f[5] for f in funde if f[0] == "unbekannt"]
+    nach_konto = defaultdict(list)
+    for r in unbekannt: nach_konto[sauber(r.get("konto")) or "(ohne Konto)"].append(wert("datum", r.get("datum")))
+    for konto, daten in sorted(nach_konto.items(), key=lambda x: -len(x[1])):
+        d = [x for x in daten if isinstance(x, datetime.date)]
+        z[f"unbekannt im Konto „{konto}“"] = f"{len(daten)}" + (f" (Datum {min(d):%d.%m.%Y} bis {max(d):%d.%m.%Y})" if d else "")
+    if neu:
+        k_dm = {(wert("datum", r.get("datum")), wert("betrag", r.get("betrag"))) for r in akt}
+        b_ = {wert("betrag", r.get("betrag")) for r in akt}; d_ = {wert("datum", r.get("datum")) for r in akt}
+        z["Neue Quelle: Zeilen"] = len(neu)
+        z["Neue Quelle: gleiches Datum und gleicher Betrag im aktuellen Stand"] = sum(1 for r in neu if (wert("datum", r.get("datum")), wert("betrag", r.get("betrag"))) in k_dm)
+        z["Neue Quelle: nur gleicher Betrag"] = sum(1 for r in neu if wert("betrag", r.get("betrag")) in b_ and (wert("datum", r.get("datum")), wert("betrag", r.get("betrag"))) not in k_dm)
+        z["Neue Quelle: nur gleiches Datum"] = sum(1 for r in neu if wert("datum", r.get("datum")) in d_ and wert("betrag", r.get("betrag")) not in b_)
+    return z
 
 def anzeige(r, felder=("datum", "betrag", "klient", "betreff")):
     if r is None: return ""
