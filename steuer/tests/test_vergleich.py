@@ -38,6 +38,17 @@ class T(unittest.TestCase):
             self.assertEqual(z["Zeilen aus der neuen Quelle"], 1); self.assertEqual(z["davon mit ergänztem Text"], 1)
             ziel = os.path.join(t, "bericht.xlsx"); V.bericht(funde, z, ziel)
             self.assertEqual(openpyxl.load_workbook(ziel).sheetnames, ["Zusammenfassung", "Abweichungen"])
+    def test_blattnamen_listen_und_meldungen(self):
+        import io, contextlib
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "x.xlsx"); mappe(p, "Bank X Imp mod", ORIG)
+            wb = openpyxl.load_workbook(p); wb.create_sheet("Bank X Imp mod (2)"); wb.save(p)
+            puffer = io.StringIO()
+            with contextlib.redirect_stdout(puffer): V.main(["--liste", p])
+            self.assertIn("„Bank X Imp mod“: 6 Zeilen, 8 Spalten", puffer.getvalue())
+            self.assertEqual(V.blatt_waehlen(openpyxl.load_workbook(p), "Bank X Imp mod").title, "Bank X Imp mod")   # genauer Name gewinnt
+            with self.assertRaises(SystemExit) as e: V.blatt_waehlen(openpyxl.load_workbook(p), "mod a")
+            self.assertIn("nicht gefunden", str(e.exception))
     def test_blattwahl_mehrdeutig_beendet(self):
         with tempfile.TemporaryDirectory() as t:
             p = os.path.join(t, "x.xlsx"); mappe(p, "mod a", ORIG)

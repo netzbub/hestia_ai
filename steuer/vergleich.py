@@ -10,6 +10,7 @@ Dein Text in Klient, Art und Betreff darf ergänzt sein (zum Beispiel um „CD V
   verschoben?    unbekannte Zeile und fehlende Zeile gleichen sich in mindestens zwei Feldern, vermutlich dieselbe Buchung
 Nur lesend. Das Ergebnis ist eine neue Excel-Datei, die Originale bleiben unverändert. Alles bleibt lokal.
 
+Blattnamen auflisten:  vergleich.py --liste DATEI [DATEI ...]
 Aufruf:  vergleich.py --original DATEI --original-blatt NAME --aktuell DATEI --aktuell-blatt NAME [--neu DATEI --neu-blatt NAME] --ausgabe BERICHT.xlsx
 Ein Blattname darf abgekürzt sein, wenn er eindeutig ist (zum Beispiel "mod c").
 """
@@ -44,7 +45,8 @@ def blatt_waehlen(wb, name: str):
     if name in wb.sheetnames: return wb[name]
     treffer = [n for n in wb.sheetnames if name.lower() in n.lower()]
     if len(treffer) == 1: return wb[treffer[0]]
-    sys.exit(f"Blatt „{name}“ nicht eindeutig. Vorhanden: {', '.join(wb.sheetnames)}")
+    grund = "nicht gefunden" if not treffer else "nicht eindeutig"
+    sys.exit(f"Blatt „{name}“ {grund}. Vorhanden: {', '.join(wb.sheetnames)}")
 
 def lade(pfad: str, blatt: str):
     """Zeilen als Wörterbücher mit normalisierten Spaltennamen; _zeile ist die Zeilennummer in Excel."""
@@ -143,7 +145,18 @@ def bericht(funde, zusammen, ziel: str):
     spaltenbreiten(w2, {"B": 8, "C": 14, "D": 14, "E": 14, "F": 22, "G": 60, "H": 60})
     wb.save(ziel)
 
+def blaetter_auflisten(dateien):
+    """Je Datei die Blattnamen mit Zeilen- und Spaltenzahl, damit der richtige Name gewählt werden kann."""
+    for pfad in dateien:
+        wb = openpyxl.load_workbook(pfad, data_only=True)
+        print(pfad.rsplit("/", 1)[-1])
+        for ws in wb.worksheets:
+            print(f"  „{ws.title}“: {ws.max_row} Zeilen, {ws.max_column} Spalten")
+
 def main(argv=None):
+    if argv is None: argv = sys.argv[1:]
+    if argv and argv[0] == "--liste":
+        return blaetter_auflisten(argv[1:])
     ap = argparse.ArgumentParser()
     for n in ("original", "aktuell"):
         ap.add_argument(f"--{n}", required=True); ap.add_argument(f"--{n}-blatt", required=True)
