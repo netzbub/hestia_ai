@@ -35,6 +35,7 @@ class T(unittest.TestCase):
             arten = sorted(f[0] for f in funde)
             arten = sorted(arten, key=str.lower)
             self.assertEqual(arten, ["doppelt", "fehlt", "Text anders", "verschoben?"])   # Zeile 003 (Kunde) fehlt, 004 verschoben
+            self.assertEqual(z["  verschoben?, anders in: betrag"], 1)
             self.assertEqual(z["Zeilen aus der neuen Quelle"], 1); self.assertEqual(z["davon mit ergänztem Text"], 1)
             ziel = os.path.join(t, "bericht.xlsx"); V.bericht(funde, z, ziel)
             self.assertEqual(openpyxl.load_workbook(ziel).sheetnames, ["Zusammenfassung", "Abweichungen"])

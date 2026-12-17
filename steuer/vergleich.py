@@ -110,7 +110,9 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
             gleich = sum(1 for f in felder if wert(f, a.get(f)) == wert(f, c.get(f)) and wert(f, a.get(f)) not in (None, ""))
             if gleich > treffer: beste, treffer = a, gleich
         if beste is not None:
-            fehlt.remove(beste); funde.append(("verschoben?", c["_zeile"], beste["_zeile"], "", beste, c))
+            fehlt.remove(beste)
+            anders = [f for f in felder if wert(f, beste.get(f)) != wert(f, c.get(f))]
+            funde.append(("verschoben?", c["_zeile"], beste["_zeile"], ", ".join(anders), beste, c))
         else:
             funde.append(("unbekannt", c["_zeile"], None, "", None, c))
     funde += [("fehlt", None, a["_zeile"], "", a, None) for a in fehlt]
@@ -118,6 +120,11 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
                 "davon mit ergänztem Text": text_ok_ergaenzt, "Zeilen aus der neuen Quelle": neu_gefunden}
     for art in ("fehlt", "doppelt", "unbekannt", "Text anders", "verschoben?"):
         zusammen["Abweichung " + art] = sum(1 for f in funde if f[0] == art)
+    nach_feld = defaultdict(int)
+    for f in funde:
+        if f[0] == "verschoben?": nach_feld[f[3] or "(keins)"] += 1
+    for feld, n in sorted(nach_feld.items(), key=lambda x: -x[1]):
+        zusammen[f"  verschoben?, anders in: {feld}"] = n
     return funde, zusammen
 
 def anzeige(r, felder=("datum", "betrag", "klient", "betreff")):
