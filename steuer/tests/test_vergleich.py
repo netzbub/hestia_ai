@@ -1,0 +1,47 @@
+import datetime as dt, os, sys, tempfile, unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import openpyxl, vergleich as V
+
+KOPF = ["Lfd Nr", "Datum", "Betrag", "Klient", "IBAN", "Art", "Betreff", "Konto"]
+def d(t, m=3): return dt.datetime(2025, m, t)
+
+def mappe(pfad, blatt, zeilen):
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = blatt; ws.append(KOPF)
+    for z in zeilen: ws.append(z)
+    wb.save(pfad)
+
+ORIG = [["001", d(1), -10.0, "Rewe", "DE01", "Kartenzahlung", "Einkauf", "CD Büro"],
+        ["002", d(2), -20.5, "Shell", "DE02", "Kartenzahlung", "Tanken", "CD Büro"],
+        ["003", d(3), 100.0, "Kunde", "DE03", "Überweisung", "Rechnung 5", "CD Büro"],
+        ["004", d(4), -7.0, "Bahn", "DE04", "Lastschrift", "Ticket", "PP Büro"],
+        ["005", d(5), -9.9, "Apotheke", "DE05", "Kartenzahlung", "Medikament", "PP privat"]]
+
+class T(unittest.TestCase):
+    def test_fehler_werden_gefunden(self):
+        with tempfile.TemporaryDirectory() as t:
+            o, a, n = (os.path.join(t, x) for x in ("o.xlsx", "a.xlsx", "n.xlsx"))
+            mappe(o, "03 Bank X Imp mod a", ORIG)
+            aktuell = [ORIG[0][:3] + ["Rewe CD VISA"] + ORIG[0][4:],               # ergänzter Text: in Ordnung
+                       ORIG[1],                                                      # unverändert
+                       ORIG[1],                                                      # doppelt
+                       ["004", d(4), -70.0, "Bahn", "DE04", "Lastschrift", "Ticket", "PP Büro"],   # Betrag verrutscht -> verschoben?
+                       ["005", d(5), -9.9, "Fremder Text", "DE05", "Kartenzahlung", "Anderes", "PP privat"],  # Text anders
+                       ["900", d(9), -5.0, "Remitly", "DE09", "Überweisung", "Transfer", "PP Büro"]]          # aus neuer Quelle
+            mappe(a, "05 Bank X Imp mod c", aktuell)
+            mappe(n, "2025-2026 01", [["900", d(9), -5.0, "Remitly", "DE09", "Überweisung", "Transfer", "PP Büro"]])
+            ko, orig = V.lade(o, "mod a"); ka, akt = V.lade(a, "mod c"); neu = V.lade(n, "2025")[1]
+            funde, z = V.vergleiche(orig, akt, neu, ko, ka)
+            arten = sorted(f[0] for f in funde)
+            arten = sorted(arten, key=str.lower)
+            self.assertEqual(arten, ["doppelt", "fehlt", "Text anders", "verschoben?"])   # Zeile 003 (Kunde) fehlt, 004 verschoben
+            self.assertEqual(z["Zeilen aus der neuen Quelle"], 1); self.assertEqual(z["davon mit ergänztem Text"], 1)
+            ziel = os.path.join(t, "bericht.xlsx"); V.bericht(funde, z, ziel)
+            self.assertEqual(openpyxl.load_workbook(ziel).sheetnames, ["Zusammenfassung", "Abweichungen"])
+    def test_blattwahl_mehrdeutig_beendet(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "x.xlsx"); mappe(p, "mod a", ORIG)
+            wb = openpyxl.load_workbook(p); wb.create_sheet("mod ab"); wb.save(p)
+            with self.assertRaises(SystemExit): V.blatt_waehlen(openpyxl.load_workbook(p), "mod")
+
+unittest.main() if __name__ == "__main__" else None

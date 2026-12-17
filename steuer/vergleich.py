@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""hestia Kontenliste vergleichen: findet Fehler, die beim Sortieren, Filtern und Kopieren in Excel entstanden sind.
+
+Verglichen wird der aktuelle Stand mit dem Original direkt nach dem Import. Eine Buchung erkennt das Programm an Datum, Betrag, IBAN und Konto.
+Dein Text in Klient, Art und Betreff darf ergänzt sein (zum Beispiel um „CD VISA“), das gilt als in Ordnung. Gemeldet werden:
+  fehlt          Buchung steht im Original, aber nicht im aktuellen Stand
+  doppelt        Buchung steht öfter im aktuellen Stand als im Original
+  unbekannt      Buchung steht im aktuellen Stand, aber weder im Original noch in der neuen Quelle (zum Beispiel Datum und Betrag verrutscht)
+  Text anders    Buchung stimmt, aber ein Text ist weder gleich noch eine Ergänzung des Originals (Text einer anderen Zeile?)
+  verschoben?    unbekannte Zeile und fehlende Zeile gleichen sich in mindestens zwei Feldern, vermutlich dieselbe Buchung
+Nur lesend. Das Ergebnis ist eine neue Excel-Datei, die Originale bleiben unverändert. Alles bleibt lokal.
+
+Aufruf:  vergleich.py --original DATEI --original-blatt NAME --aktuell DATEI --aktuell-blatt NAME [--neu DATEI --neu-blatt NAME] --ausgabe BERICHT.xlsx
+Ein Blattname darf abgekürzt sein, wenn er eindeutig ist (zum Beispiel "mod c").
+"""
+import argparse, datetime, sys
+from collections import defaultdict
+import openpyxl
+
+BASIS = ["datum", "betrag", "iban", "konto"]
+TEXTE = ["klient", "art", "betreff", "kom 1", "kom 2"]
+
+def sauber(x) -> str:
+    return " ".join(str(x).split()) if x is not None else ""
+
+def kopf_name(x) -> str:
+    return " ".join(str(x).lower().split())
+
+def wert(feld: str, x):
+    if feld == "datum":
+        if isinstance(x, datetime.datetime): return x.date()
+        if isinstance(x, datetime.date): return x
+        s = sauber(x)
+        for fmt in ("%d.%m.%Y", "%d.%m.%y", "%Y-%m-%d"):
+            try: return datetime.datetime.strptime(s, fmt).date()
+            except ValueError: pass
+        return s or None
+    if feld == "betrag":
+        try: return round(float(str(x).replace(",", ".")) if isinstance(x, str) else float(x), 2)
+        except (TypeError, ValueError): return None
+    return sauber(x).lower() if x is not None else ""
+
+def blatt_waehlen(wb, name: str):
+    if name in wb.sheetnames: return wb[name]
+    treffer = [n for n in wb.sheetnames if name.lower() in n.lower()]
+    if len(treffer) == 1: return wb[treffer[0]]
+    sys.exit(f"Blatt „{name}“ nicht eindeutig. Vorhanden: {', '.join(wb.sheetnames)}")
+
+def lade(pfad: str, blatt: str):
+    """Zeilen als Wörterbücher mit normalisierten Spaltennamen; _zeile ist die Zeilennummer in Excel."""
+    ws = blatt_waehlen(openpyxl.load_workbook(pfad, data_only=True), blatt)
+    zeilen = list(ws.iter_rows())
+    k = next((i for i, z in enumerate(zeilen[:10]) if sum(1 for c in z if isinstance(c.value, str) and c.value.strip()) >= 3), 0)
+    kopf = {kopf_name(c.value): j for j, c in enumerate(zeilen[k]) if c.value is not None and str(c.value).strip()}
+    rows = []
+    for z in zeilen[k + 1:]:
+        d = {n: z[j].value for n, j in kopf.items() if j < len(z)}
+        if all(v is None or sauber(v) == "" for v in d.values()): continue
+        d["_zeile"] = z[0].row
+        rows.append(d)
+    return list(kopf), rows
+
+def schluessel(r: dict, felder) -> tuple:
+    return tuple(wert(f, r.get(f)) for f in felder)
+
+def vertraeglich(alt, neu) -> bool:
+    a, n = sauber(alt).lower(), sauber(neu).lower()
+    return not a or a == n or a in n or n in a
+
+def text_abweichungen(a: dict, c: dict, felder) -> list:
+    return [f for f in felder if f in a and f in c and not vertraeglich(a.get(f), c.get(f))]
+
+def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
+    felder = [f for f in BASIS if f in kopf_o and f in kopf_a]
+    if "datum" not in felder or "betrag" not in felder: sys.exit("Spalten Datum und Betrag müssen in beiden Blättern vorkommen.")
+    texte = [f for f in TEXTE if f in kopf_o and f in kopf_a]
+    ga, gc = defaultdict(list), defaultdict(list)
+    for r in orig: ga[schluessel(r, felder)].append(r)
+    for r in akt: gc[schluessel(r, felder)].append(r)
+    neue = defaultdict(int)
+    for r in neu: neue[schluessel(r, [f for f in felder if f in r])[:2]] += 1
+    funde, ok, text_ok_ergaenzt, neu_gefunden = [], 0, 0, 0
+    fehlt, extra = [], []
+    for key in set(ga) | set(gc):
+        la, lc = ga.get(key, [])[:], gc.get(key, [])[:]
+        for c in list(lc):
+            if not la: break
+            a = max(la, key=lambda x: sum(vertraeglich(x.get(f), c.get(f)) for f in texte))
+            la.remove(a); lc.remove(c)
+            abw = text_abweichungen(a, c, texte)
+            if abw: funde.append(("Text anders", c["_zeile"], a["_zeile"], ", ".join(abw), a, c))
+            else:
+                ok += 1
+                text_ok_ergaenzt += any(sauber(a.get(f)) != sauber(c.get(f)) for f in texte)
+        fehlt += la
+        for c in lc:
+            (funde.append(("doppelt", c["_zeile"], None, "", None, c)) if key in ga else extra.append(c))
+    # unbekannte Zeilen: stammen sie aus der neuen Quelle?
+    unbekannt = []
+    for c in extra:
+        k2 = schluessel(c, ["datum", "betrag"])
+        if neue.get(k2, 0) > 0: neue[k2] -= 1; neu_gefunden += 1
+        else: unbekannt.append(c)
+    # Verschiebungsverdacht: unbekannte und fehlende Zeile gleichen sich in mindestens zwei Feldern
+    for c in unbekannt:
+        beste, treffer = None, 1
+        for a in fehlt:
+            gleich = sum(1 for f in felder if wert(f, a.get(f)) == wert(f, c.get(f)) and wert(f, a.get(f)) not in (None, ""))
+            if gleich > treffer: beste, treffer = a, gleich
+        if beste is not None:
+            fehlt.remove(beste); funde.append(("verschoben?", c["_zeile"], beste["_zeile"], "", beste, c))
+        else:
+            funde.append(("unbekannt", c["_zeile"], None, "", None, c))
+    funde += [("fehlt", None, a["_zeile"], "", a, None) for a in fehlt]
+    zusammen = {"Zeilen im Original": len(orig), "Zeilen im aktuellen Stand": len(akt), "Buchungen in Ordnung": ok,
+                "davon mit ergänztem Text": text_ok_ergaenzt, "Zeilen aus der neuen Quelle": neu_gefunden}
+    for art in ("fehlt", "doppelt", "unbekannt", "Text anders", "verschoben?"):
+        zusammen["Abweichung " + art] = sum(1 for f in funde if f[0] == art)
+    return funde, zusammen
+
+def anzeige(r, felder=("datum", "betrag", "klient", "betreff")):
+    if r is None: return ""
+    return " | ".join(f"{sauber(r.get(f))[:40]}" for f in felder if f in r)
+
+def bericht(funde, zusammen, ziel: str):
+    try:
+        sys.path.insert(0, "/Users/hubi/.claude/skills/sk-ex")
+        from excel_standard import neue_mappe, kopfzeile, lfd_nr, text, spaltenbreiten, streifen
+    except ImportError:
+        sys.exit("Der Excel-Standard (sk-ex) fehlt.")
+    wb, ws = neue_mappe("Zusammenfassung")
+    kopfzeile(ws, 2, ["lfd Nr", "Was", "Anzahl"], rechts=(4,))
+    for i, (k, v) in enumerate(zusammen.items(), 1):
+        lfd_nr(ws, 3 + i, i); text(ws, 3 + i, 3, k); text(ws, 3 + i, 4, v)
+    spaltenbreiten(ws, {"B": 8, "C": 38, "D": 12})
+    w2 = wb.create_sheet("Abweichungen"); w2.sheet_view.zoomScale = 160; w2.column_dimensions["A"].width = 2.5; w2.row_dimensions[1].height = 15
+    kopfzeile(w2, 2, ["lfd Nr", "Art", "Zeile aktuell", "Zeile Original", "Spalten", "Original (Datum | Betrag | Klient | Betreff)", "Aktuell"])
+    reihenfolge = {"fehlt": 0, "doppelt": 1, "verschoben?": 2, "unbekannt": 3, "Text anders": 4}
+    for i, (art, za, zo, sp, a, c) in enumerate(sorted(funde, key=lambda f: (reihenfolge[f[0]], f[1] or f[2] or 0)), 1):
+        lfd_nr(w2, 3 + i, i); text(w2, 3 + i, 3, art, fett=True); text(w2, 3 + i, 4, za); text(w2, 3 + i, 5, zo)
+        text(w2, 3 + i, 6, sp); text(w2, 3 + i, 7, anzeige(a)); text(w2, 3 + i, 8, anzeige(c))
+    if funde: streifen(w2, f"B4:H{3 + len(funde)}")
+    spaltenbreiten(w2, {"B": 8, "C": 14, "D": 14, "E": 14, "F": 22, "G": 60, "H": 60})
+    wb.save(ziel)
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    for n in ("original", "aktuell"):
+        ap.add_argument(f"--{n}", required=True); ap.add_argument(f"--{n}-blatt", required=True)
+    ap.add_argument("--neu"); ap.add_argument("--neu-blatt"); ap.add_argument("--ausgabe", required=True)
+    a = ap.parse_args(argv)
+    kopf_o, orig = lade(a.original, a.original_blatt)
+    kopf_a, akt = lade(a.aktuell, a.aktuell_blatt)
+    neu = lade(a.neu, a.neu_blatt)[1] if a.neu and a.neu_blatt else []
+    funde, zusammen = vergleiche(orig, akt, neu, kopf_o, kopf_a)
+    bericht(funde, zusammen, a.ausgabe)
+    for k, v in zusammen.items(): print(f"{k}: {v}")
+    print(f"Bericht: {a.ausgabe}")
+
+if __name__ == "__main__":
+    main()
