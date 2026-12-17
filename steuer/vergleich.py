@@ -11,6 +11,7 @@ Dein Text in Klient, Art und Betreff darf ergänzt sein (zum Beispiel um „CD V
 Nur lesend. Das Ergebnis ist eine neue Excel-Datei, die Originale bleiben unverändert. Alles bleibt lokal.
 
 Blattnamen auflisten:  vergleich.py --liste DATEI [DATEI ...]
+Zusammenfassung eines Berichts zeigen:  vergleich.py --zeige BERICHT.xlsx
 Aufruf:  vergleich.py --original DATEI --original-blatt NAME --aktuell DATEI --aktuell-blatt NAME [--neu DATEI --neu-blatt NAME] --ausgabe BERICHT.xlsx
 Ein Blattname darf abgekürzt sein, wenn er eindeutig ist (zum Beispiel "mod c").
 """
@@ -164,6 +165,11 @@ def main(argv=None):
     if argv is None: argv = sys.argv[1:]
     if argv and argv[0] == "--liste":
         return blaetter_auflisten(argv[1:])
+    if argv and argv[0] == "--zeige":
+        ws = openpyxl.load_workbook(argv[1])["Zusammenfassung"]
+        for z in ws.iter_rows(min_row=4, values_only=True):
+            if z[2]: print(f"{z[2]}: {z[3]}")
+        return
     ap = argparse.ArgumentParser()
     for n in ("original", "aktuell"):
         ap.add_argument(f"--{n}", required=True); ap.add_argument(f"--{n}-blatt", required=True)

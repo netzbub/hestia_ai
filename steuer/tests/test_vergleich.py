@@ -39,6 +39,10 @@ class T(unittest.TestCase):
             self.assertEqual(z["Zeilen aus der neuen Quelle"], 1); self.assertEqual(z["davon mit ergänztem Text"], 1)
             ziel = os.path.join(t, "bericht.xlsx"); V.bericht(funde, z, ziel)
             self.assertEqual(openpyxl.load_workbook(ziel).sheetnames, ["Zusammenfassung", "Abweichungen"])
+            import io, contextlib
+            puffer = io.StringIO()
+            with contextlib.redirect_stdout(puffer): V.main(["--zeige", ziel])
+            self.assertIn("Abweichung fehlt: 1", puffer.getvalue())
     def test_blattnamen_listen_und_meldungen(self):
         import io, contextlib
         with tempfile.TemporaryDirectory() as t:
