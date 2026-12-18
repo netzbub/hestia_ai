@@ -123,9 +123,9 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
         k2 = schluessel(c, ["datum", "betrag"])
         k3 = (k2[0], abs(k2[1])) if k2[1] is not None else None
         if neue.get(k2, 0) > 0:
-            neue[k2] -= 1; neue_abs[k3] -= 1; neu_gefunden += 1
+            neue[k2] -= 1; neue_abs[k3] -= 1; neu_gefunden += 1; funde.append(("neu", c["_zeile"], None, "", None, c))
         elif k3 is not None and neue_abs.get(k3, 0) > 0:
-            neue_abs[k3] -= 1; neu_vorzeichen += 1
+            neue_abs[k3] -= 1; neu_vorzeichen += 1; funde.append(("neu", c["_zeile"], None, "", None, c))
             for kk in [x for x in neue if x[0] == k3[0] and x[1] is not None and abs(x[1]) == k3[1] and neue[x] > 0][:1]: neue[kk] -= 1
         else: unbekannt.append(c)
     # Verschiebungsverdacht: unbekannte und fehlende Zeile gleichen sich in mindestens zwei Feldern
@@ -207,6 +207,7 @@ def bericht(funde, zusammen, ziel: str):
     w2 = wb.create_sheet("Abweichungen"); w2.sheet_view.zoomScale = 160; w2.column_dimensions["A"].width = 2.5; w2.row_dimensions[1].height = 15
     kopfzeile(w2, 2, ["lfd Nr", "Art", "Zeile aktuell", "Zeile Original", "Spalten", "Original (Datum | Betrag | Klient | Betreff)", "Aktuell"])
     reihenfolge = {"fehlt": 0, "doppelt": 1, "verschoben?": 2, "unbekannt": 3, "Text anders": 4}
+    funde = [f for f in funde if f[0] != "neu"]   # erkannte Zeilen der neuen Quelle sind keine Abweichung
     for i, (art, za, zo, sp, a, c) in enumerate(sorted(funde, key=lambda f: (reihenfolge[f[0]], f[1] or f[2] or 0)), 1):
         lfd_nr(w2, 3 + i, i); text(w2, 3 + i, 3, art, fett=True); text(w2, 3 + i, 4, za); text(w2, 3 + i, 5, zo)
         text(w2, 3 + i, 6, sp); text(w2, 3 + i, 7, anzeige(a)); text(w2, 3 + i, 8, anzeige(c))

@@ -29,6 +29,8 @@ class Blatt:
         self.pfad = ziel.lstrip("/") if ziel.startswith("/") else "xl/" + ziel
         self.ws = etree.fromstring(self.teile[self.pfad])
         self.daten = self.ws.find(q("sheetData"))
+        self.st = etree.fromstring(self.teile["xl/styles.xml"])
+        self._fuellungen, self._stile = {}, {}
 
     def letzte_zeile(self) -> int:
         return max((int(r.get("r")) for r in self.daten), default=0)
@@ -81,7 +83,42 @@ class Blatt:
                 dim.set("ref", f"{anfang}:{sp}{nr}")
         return nr
 
+    def fuell_stil(self, basis, farbe: str) -> str:
+        """Formatnummer eines Formats wie `basis`, aber mit Hintergrundfarbe (RRGGBB). Schrift, Zahlenformat und Rand bleiben."""
+        basis = int(basis or 0)
+        if (basis, farbe) in self._stile: return self._stile[(basis, farbe)]
+        fills, xfs = self.st.find(q("fills")), self.st.find(q("cellXfs"))
+        if farbe not in self._fuellungen:
+            f = etree.SubElement(fills, q("fill")); pf = etree.SubElement(f, q("patternFill"), patternType="solid")
+            etree.SubElement(pf, q("fgColor"), rgb="FF" + farbe); etree.SubElement(pf, q("bgColor"), indexed="64")
+            fills.set("count", str(len(fills))); self._fuellungen[farbe] = len(fills) - 1
+        xf = copy.deepcopy(xfs[basis]); xf.set("fillId", str(self._fuellungen[farbe])); xf.set("applyFill", "1")
+        xfs.append(xf); xfs.set("count", str(len(xfs)))
+        self._stile[(basis, farbe)] = str(len(xfs) - 1)
+        return self._stile[(basis, farbe)]
+
+    def fuelle(self, ref: str, farbe: str):
+        c = self.zelle(ref); c.set("s", self.fuell_stil(c.get("s"), farbe))
+
+    def spaltenbreite(self, nr: int, breite: float):
+        """Breite einer Spalte setzen. Gilt die vorhandene Angabe für mehrere Spalten, wird sie geteilt."""
+        cols = self.ws.find(q("cols"))
+        if cols is None:
+            cols = etree.Element(q("cols")); self.daten.addprevious(cols)
+        for c in list(cols):
+            lo, hi = int(c.get("min")), int(c.get("max"))
+            if lo <= nr <= hi:
+                if lo < nr:
+                    v = copy.deepcopy(c); v.set("max", str(nr - 1)); c.addprevious(v)
+                if hi > nr:
+                    n = copy.deepcopy(c); n.set("min", str(nr + 1)); c.addnext(n)
+                c.set("min", str(nr)); c.set("max", str(nr)); c.set("width", str(breite)); c.set("customWidth", "1"); return
+        neu = etree.Element(q("col"), min=str(nr), max=str(nr), width=str(breite), customWidth="1")
+        nach = [c for c in cols if int(c.get("min")) > nr]
+        (nach[0].addprevious(neu) if nach else cols.append(neu))
+
     def speichern(self, ziel: str):
+        self.teile["xl/styles.xml"] = etree.tostring(self.st, xml_declaration=True, encoding="UTF-8", standalone=True)
         self.teile[self.pfad] = etree.tostring(self.ws, xml_declaration=True, encoding="UTF-8", standalone=True)
         with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as z:
             for i in self.infos: z.writestr(i.filename, self.teile[i.filename])

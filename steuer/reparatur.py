@@ -18,6 +18,38 @@ import vergleich as V
 from xlsx_aendern import Blatt
 
 SICHER = ("datum", "betrag", "iban")   # nur diese Felder werden auf das Original zurückgesetzt
+FARBE = {"zellen": "FFA200", "fehlte": "00B0F0", "neu": "FF0000", "pruefen": "FFF44F", "text": "7BC043"}   # Hintergrund in Spalte A
+RANG = ["fehlte", "neu", "zellen", "pruefen", "text"]   # bei mehreren Marken gewinnt die Farbe der ersten
+
+def refs_text(zeile: int, nummern) -> str:
+    """Zellbezeichnungen einer Zeile: einzelne mit Semikolon, Folgen ab drei Zellen als Bereich, zum Beispiel "F23; M23 - P23"."""
+    from openpyxl.utils import get_column_letter as L
+    n = sorted(set(nummern)); teile, i = [], 0
+    while i < len(n):
+        j = i
+        while j + 1 < len(n) and n[j + 1] == n[j] + 1: j += 1
+        if j - i >= 2: teile.append(f"{L(n[i])}{zeile} - {L(n[j])}{zeile}")
+        else: teile += [f"{L(x)}{zeile}" for x in n[i:j + 1]]
+        i = j + 1
+    return "; ".join(teile)
+
+def sammle_marken(funde, aktionen, spalten, neue_zeilen, neue_konten):
+    """Zeile -> {Art: Text oder Liste}. Arten: zellen, fehlte, neu, pruefen, text."""
+    from openpyxl.utils import column_index_from_string as N
+    marken = {}
+    def m(z): return marken.setdefault(z, {})
+    for art, zeile, feld, vorher, nachher in aktionen:
+        if art == "korrigiert": m(zeile).setdefault("zellen", []).append(N(spalten[feld]))
+    for nr in neue_zeilen: m(nr)["fehlte"] = "Zeile hat gefehlt"
+    for art, za, zo, sp, a, c in funde:
+        if art == "neu": m(za)["neu"] = "Zeile komplett eingefügt"
+        elif art == "unbekannt" and V.sauber(c.get("konto")).lower() not in {k.lower() for k in neue_konten}:
+            m(za)["pruefen"] = "Prüfen: weder im Original noch in der neuen Quelle"
+        elif art == "unbekannt": m(za)["pruefen"] = "Prüfen: weder im Original noch in der neuen Quelle (Konto " + V.sauber(c.get("konto")) + ")"
+        elif art == "Text anders":
+            felder = [x for x in sp.split(" [")[0].split(", ") if x]
+            m(za)["text"] = "Text geändert, Original: " + "; ".join(f"{f}: »{V.sauber(a.get(f))[:50]}«" for f in felder)
+    return marken
 
 def plane(funde, neue_konten=()):
     """Aktionen: ('korrigiert', Zeile, Feld, vorher, nachher) und ('zurückgeholt', None, None, None, Originalzeile).
@@ -38,7 +70,9 @@ def plane(funde, neue_konten=()):
     return aktionen, offen
 
 def wende_an(aktuell: str, blatt: str, spalten: dict, aktionen, ziel: str, akt_rows):
+    """Führt die Aktionen aus. Rückgabe: (Blatt, geänderte Zellen, Nummern der neu angehängten Zeilen). Gespeichert wird erst nach dem Markieren."""
     b = Blatt(aktuell, blatt)
+    neue_zeilen = []
     stile_je_konto = {}
     for r in akt_rows:   # Formate je Konto aus der ersten Zeile dieses Kontos
         k = V.sauber(r.get("konto"))
@@ -51,8 +85,22 @@ def wende_an(aktuell: str, blatt: str, spalten: dict, aktionen, ziel: str, akt_r
         else:
             werte = {spalten[f]: nachher.get(f) for f in spalten if f in nachher and f != "_zeile"}
             nr = b.zeile_anhaengen(werte, stile_je_konto.get(V.sauber(nachher.get("konto")), letzte))
-            geaendert |= {f"{sp}{nr}" for sp in werte}
-    b.speichern(ziel)
+            neue_zeilen.append(nr); geaendert |= {f"{sp}{nr}" for sp in werte}
+    return b, geaendert, neue_zeilen
+
+def markiere(b: Blatt, marken: dict, letzte_spalte: int) -> set:
+    """Spalte A: Hintergrundfarbe und Text je Marke. Bei Zeilen, die gefehlt haben oder neu sind, wird die ganze Zeile gefärbt."""
+    from openpyxl.utils import get_column_letter as L
+    geaendert = set()
+    b.spaltenbreite(1, 26)
+    for zeile, m in sorted(marken.items()):
+        art = next(x for x in RANG if x in m)
+        teile = [refs_text(zeile, m["zellen"])] if "zellen" in m else []
+        teile += [m[x] for x in ("fehlte", "neu", "pruefen", "text") if x in m]
+        if art in ("fehlte", "neu"):
+            for sp in range(1, letzte_spalte + 1): b.fuelle(f"{L(sp)}{zeile}", FARBE[art])
+        else: b.fuelle(f"A{zeile}", FARBE[art])
+        b.setze(f"A{zeile}", " | ".join(teile)); geaendert.add(f"A{zeile}")
     return geaendert
 
 def pruefe(alt: str, neu: str, blatt: str, geaendert: set):
@@ -102,12 +150,18 @@ def main(argv=None):
     if a.nur_protokoll:
         protokoll(aktionen, offen, a.protokoll); print(f"Protokoll: {a.protokoll}"); return
     spalten = V.spalten_buchstaben(a.aktuell, a.aktuell_blatt)
-    geaendert = wende_an(a.aktuell, a.aktuell_blatt, spalten, aktionen, a.ausgabe, akt)
+    b, geaendert, neue_zeilen = wende_an(a.aktuell, a.aktuell_blatt, spalten, aktionen, a.ausgabe, akt)
+    from openpyxl.utils import column_index_from_string as N
+    marken = sammle_marken(funde, aktionen, spalten, neue_zeilen, a.neue_konten)
+    geaendert |= markiere(b, marken, max(N(x) for x in spalten.values()))
+    b.speichern(a.ausgabe)
     blattname = V.blatt_waehlen(openpyxl.load_workbook(a.aktuell, read_only=True), a.aktuell_blatt).title
     fehler = pruefe(a.aktuell, a.ausgabe, blattname, geaendert)
     if fehler: sys.exit(f"Kontrolle fehlgeschlagen, unerwartet geänderte Zellen: {fehler[:10]}")
     protokoll(aktionen, offen, a.protokoll)
-    print(f"Kontrolle bestanden: {len(geaendert)} Zellen geändert, alle geplant. Neue Datei: {a.ausgabe}\nProtokoll: {a.protokoll}")
+    zaehl = {k: sum(1 for m in marken.values() if next(x for x in RANG if x in m) == k) for k in RANG}
+    print(f"Kontrolle bestanden: {len(geaendert)} Zellen geändert, alle geplant. Marken in Spalte A: orange {zaehl['zellen']}, blau {zaehl['fehlte']}, "
+          f"rot {zaehl['neu']}, gelb {zaehl['pruefen']}, grün {zaehl['text']}\nNeue Datei: {a.ausgabe}\nProtokoll: {a.protokoll}")
 
 if __name__ == "__main__":
     main()

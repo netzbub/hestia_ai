@@ -32,8 +32,7 @@ class T(unittest.TestCase):
             mappe(n, "2025-2026 01", [["900", d(9), -5.0, "Remitly", "DE09", "Überweisung", "Transfer", "PP Büro"]])
             ko, orig = V.lade(o, "mod a"); ka, akt = V.lade(a, "mod c"); neu = V.lade(n, "2025")[1]
             funde, z = V.vergleiche(orig, akt, neu, ko, ka)
-            arten = sorted(f[0] for f in funde)
-            arten = sorted(arten, key=str.lower)
+            arten = sorted((f[0] for f in funde if f[0] != "neu"), key=str.lower)
             self.assertEqual(arten, ["doppelt", "fehlt", "Text anders", "verschoben?"])   # Zeile 003 (Kunde) fehlt, 004 verschoben
             self.assertEqual(z["  verschoben?, anders in: betrag"], 1)
             self.assertEqual(z["Zeilen aus der neuen Quelle"], 1); self.assertEqual(z["davon mit ergänztem Text"], 1)
