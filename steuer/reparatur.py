@@ -19,16 +19,22 @@ from xlsx_aendern import Blatt
 
 SICHER = ("datum", "betrag", "iban")   # nur diese Felder werden auf das Original zurückgesetzt
 
-def plane(funde):
-    """Aktionen: ('korrigiert', Zeile, Feld, vorher, nachher) und ('zurückgeholt', None, None, None, Originalzeile)."""
-    aktionen, offen = [], []
+def plane(funde, neue_konten=()):
+    """Aktionen: ('korrigiert', Zeile, Feld, vorher, nachher) und ('zurückgeholt', None, None, None, Originalzeile).
+    Zeilen aus Konten, die als neu bekannt sind (zum Beispiel remitly.com), werden nicht als offen gemeldet, sondern nur gezählt."""
+    aktionen, offen, neu_gezaehlt = [], [], {}
+    neue_konten = {k.lower() for k in neue_konten}
     for art, za, zo, sp, a, c in funde:
         if art == "verschoben?":
             for f in [x for x in sp.split(", ") if x]:
                 if f in SICHER: aktionen.append(("korrigiert", za, f, c.get(f), a.get(f)))
                 else: offen.append((za, f"{f} unterscheidet sich, nicht geändert"))
         elif art == "fehlt": aktionen.append(("zurückgeholt", None, None, None, a))
-        elif art == "unbekannt": offen.append((za, "Zeile weder im Original noch in der neuen Quelle, nicht geändert"))
+        elif art == "unbekannt":
+            konto = V.sauber(c.get("konto")).lower()
+            if konto in neue_konten: neu_gezaehlt[konto] = neu_gezaehlt.get(konto, 0) + 1
+            else: offen.append((za, "Zeile weder im Original noch in der neuen Quelle, nicht geändert"))
+    offen += [(None, f"{n} Zeilen im Konto {k} gelten als neu und wurden nicht geändert") for k, n in neu_gezaehlt.items()]
     return aktionen, offen
 
 def wende_an(aktuell: str, blatt: str, spalten: dict, aktionen, ziel: str, akt_rows):
@@ -68,7 +74,7 @@ def protokoll(aktionen, offen, ziel: str):
     for art, zeile, feld, vorher, nachher in aktionen:
         if art == "korrigiert": zeilen.append((art, zeile, feld, V.sauber(vorher), V.sauber(nachher)))
         else: zeilen.append((art, "unten angehängt", "", "", V.anzeige(nachher)))
-    zeilen += [("nicht geändert", z, "", "", hinweis) for z, hinweis in offen]
+    zeilen += [("nicht geändert" if z else "Hinweis", z or "", "", "", hinweis) for z, hinweis in offen]
     for i, (a, z, f, v, n) in enumerate(zeilen, 1):
         lfd_nr(ws, 3 + i, i); text(ws, 3 + i, 3, a, fett=True); text(ws, 3 + i, 4, z); text(ws, 3 + i, 5, f); text(ws, 3 + i, 6, v); text(ws, 3 + i, 7, n)
     if zeilen: streifen(ws, f"B4:G{3 + len(zeilen)}")
@@ -81,15 +87,19 @@ def main(argv=None):
         ap.add_argument(f"--{n}", required=True); ap.add_argument(f"--{n}-blatt", required=True)
     ap.add_argument("--neu"); ap.add_argument("--neu-blatt")
     ap.add_argument("--ausgabe", required=True); ap.add_argument("--protokoll", required=True); ap.add_argument("--trocken", action="store_true")
+    ap.add_argument("--neue-konten", nargs="*", default=[], help="Konten, deren Zeilen neu sind und nicht gemeldet werden, zum Beispiel remitly.com")
+    ap.add_argument("--nur-protokoll", action="store_true", help="nur das Protokoll neu schreiben, die Ausgabedatei wird nicht angefasst")
     a = ap.parse_args(argv)
-    if os.path.exists(a.ausgabe) and not a.trocken: sys.exit(f"Die Datei gibt es schon, nichts überschrieben: {a.ausgabe}")
+    if os.path.exists(a.ausgabe) and not a.trocken and not a.nur_protokoll: sys.exit(f"Die Datei gibt es schon, nichts überschrieben: {a.ausgabe}")
     ko, orig = V.lade(a.original, a.original_blatt); ka, akt = V.lade(a.aktuell, a.aktuell_blatt)
     neu = V.lade(a.neu, a.neu_blatt)[1] if a.neu and a.neu_blatt else []
     funde, _ = V.vergleiche(orig, akt, neu, ko, ka)
-    aktionen, offen = plane(funde)
+    aktionen, offen = plane(funde, a.neue_konten)
     korr = sum(1 for x in aktionen if x[0] == "korrigiert"); zur = sum(1 for x in aktionen if x[0] == "zurückgeholt")
     print(f"Geplant: {korr} Felder korrigieren, {zur} Buchungen zurückholen, {len(offen)} Zeilen bleiben unverändert und stehen im Protokoll")
     if a.trocken: return
+    if a.nur_protokoll:
+        protokoll(aktionen, offen, a.protokoll); print(f"Protokoll: {a.protokoll}"); return
     spalten = V.spalten_buchstaben(a.aktuell, a.aktuell_blatt)
     geaendert = wende_an(a.aktuell, a.aktuell_blatt, spalten, aktionen, a.ausgabe, akt)
     blattname = V.blatt_waehlen(openpyxl.load_workbook(a.aktuell, read_only=True), a.aktuell_blatt).title

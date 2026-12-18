@@ -38,6 +38,12 @@ class T(unittest.TestCase):
             self.assertEqual(ws["B5"].number_format, "dd.mm.yyyy")          # Datumsformat der neuen Zeile
             self.assertEqual(ws["A4"].font.color.rgb, ws["A5"].font.color.rgb)   # Farbe des Kontos „PP Büro“ übernommen
             self.assertEqual(openpyxl.load_workbook(prot).sheetnames, ["Protokoll"])
+    def test_neue_konten_werden_nur_gezaehlt(self):
+        funde = [("unbekannt", 5, None, "", None, {"konto": "remitly.com"}), ("unbekannt", 6, None, "", None, {"konto": "PP Büro"})]
+        aktionen, offen = R.plane(funde, ["remitly.com"])
+        self.assertEqual(aktionen, [])
+        self.assertEqual(sorted(o[1] for o in offen), ["1 Zeilen im Konto remitly.com gelten als neu und wurden nicht geändert",
+                                                       "Zeile weder im Original noch in der neuen Quelle, nicht geändert"])
     def test_vorhandene_datei_wird_nicht_ueberschrieben(self):
         with tempfile.TemporaryDirectory() as t:
             o, a = os.path.join(t, "o.xlsx"), os.path.join(t, "a.xlsx"); mappe(o, "Orig", ORIG); mappe(a, "Akt", ORIG)
