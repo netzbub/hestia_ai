@@ -88,20 +88,41 @@ def wende_an(aktuell: str, blatt: str, spalten: dict, aktionen, ziel: str, akt_r
             neue_zeilen.append(nr); geaendert |= {f"{sp}{nr}" for sp in werte}
     return b, geaendert, neue_zeilen
 
-def markiere(b: Blatt, marken: dict, letzte_spalte: int) -> set:
-    """Spalte A: Hintergrundfarbe und Text je Marke. Bei Zeilen, die gefehlt haben oder neu sind, wird die ganze Zeile gefärbt."""
+def marken_texte(zeile: int, m: dict) -> list:
+    """Marken einer Zeile in der Rangfolge: Liste aus (Art, Text)."""
+    texte = []
+    for art in RANG:
+        if art == "zellen" and "zellen" in m: texte.append((art, refs_text(zeile, m["zellen"])))
+        elif art != "zellen" and art in m: texte.append((art, m[art]))
+    return texte
+
+def pruefe_marken_spalten(b: Blatt, marken_spalten, spalten: dict):
+    """Die Markenspalten müssen leer sein, sonst würden Daten überschrieben."""
+    belegt = []
+    for sp in marken_spalten:
+        if sp != "A" and sp in spalten.values(): belegt.append(sp)
+    if belegt:
+        sys.exit("Die Spalten " + ", ".join(belegt) + " enthalten Daten (zum Beispiel eine Überschrift). Füge in Excel zuerst leere Spalten ein "
+                 "(Spalte B markieren, Rechtsklick, Zellen einfügen), speichere als neue Fassung und gib diese Datei an.")
+
+def markiere(b: Blatt, marken: dict, letzte_spalte: int, marken_spalten=("A",)) -> set:
+    """Marken in die Markenspalten: die erste in Spalte A, weitere in B und C. Bei Zeilen, die gefehlt haben oder neu sind, wird die ganze Zeile gefärbt.
+    Jede Marke steht in einer eigenen Spalte mit eigener Farbe; nichts wird zusammengefasst."""
     from openpyxl.utils import get_column_letter as L
     geaendert = set()
-    b.spaltenbreite(1, 26)
+    for sp in marken_spalten: b.spaltenbreite(_nr(sp), 26)
     for zeile, m in sorted(marken.items()):
-        art = next(x for x in RANG if x in m)
-        teile = [refs_text(zeile, m["zellen"])] if "zellen" in m else []
-        teile += [m[x] for x in ("fehlte", "neu", "pruefen", "text") if x in m]
-        if art in ("fehlte", "neu"):
-            for sp in range(1, letzte_spalte + 1): b.fuelle(f"{L(sp)}{zeile}", FARBE[art])
-        else: b.fuelle(f"A{zeile}", FARBE[art])
-        b.setze(f"A{zeile}", " | ".join(teile)); geaendert.add(f"A{zeile}")
+        texte = marken_texte(zeile, m)
+        if texte[0][0] in ("fehlte", "neu"):
+            for sp in range(1, letzte_spalte + 1): b.fuelle(f"{L(sp)}{zeile}", FARBE[texte[0][0]])
+        if len(texte) > len(marken_spalten): sys.exit(f"Zeile {zeile} hat {len(texte)} Marken, aber nur {len(marken_spalten)} Markenspalten.")
+        for sp, (art, txt) in zip(marken_spalten, texte):
+            b.fuelle(f"{sp}{zeile}", FARBE[art]); b.setze(f"{sp}{zeile}", txt); geaendert.add(f"{sp}{zeile}")
     return geaendert
+
+def _nr(buchstabe: str) -> int:
+    from openpyxl.utils import column_index_from_string
+    return column_index_from_string(buchstabe)
 
 def pruefe(alt: str, neu: str, blatt: str, geaendert: set):
     """Alle Zellen müssen gleich sein, außer den geplanten. Rückgabe: Liste unerwarteter Unterschiede."""
@@ -136,6 +157,7 @@ def main(argv=None):
     ap.add_argument("--neu"); ap.add_argument("--neu-blatt")
     ap.add_argument("--ausgabe", required=True); ap.add_argument("--protokoll", required=True); ap.add_argument("--trocken", action="store_true")
     ap.add_argument("--neu-umbenennen", nargs="*", default=[], help='Spalte der neuen Quelle unter anderem Namen lesen, zum Beispiel "kom 1=datum"')
+    ap.add_argument("--marken-spalten", nargs="*", default=None, help="Spalten für die Markierungen; ohne Angabe A und so viele weitere wie nötig (B, C)")
     ap.add_argument("--neue-konten", nargs="*", default=[], help="Konten, deren Zeilen neu sind und nicht gemeldet werden, zum Beispiel remitly.com")
     ap.add_argument("--nur-protokoll", action="store_true", help="nur das Protokoll neu schreiben, die Ausgabedatei wird nicht angefasst")
     a = ap.parse_args(argv)
@@ -146,21 +168,32 @@ def main(argv=None):
     aktionen, offen = plane(funde, a.neue_konten)
     korr = sum(1 for x in aktionen if x[0] == "korrigiert"); zur = sum(1 for x in aktionen if x[0] == "zurückgeholt")
     print(f"Geplant: {korr} Felder korrigieren, {zur} Buchungen zurückholen, {len(offen)} Zeilen bleiben unverändert und stehen im Protokoll")
+    spalten = V.spalten_buchstaben(a.aktuell, a.aktuell_blatt)
+    vorab = sammle_marken(funde, aktionen, spalten, [], a.neue_konten)
+    noetig = max([len(marken_texte(z, m)) for z, m in vorab.items()] + [1])
+    from openpyxl.utils import get_column_letter as GL
+    if a.marken_spalten is None: a.marken_spalten = [GL(i) for i in range(1, noetig + 1)]
+    if len(a.marken_spalten) < noetig: sys.exit(f"Einzelne Zeilen haben {noetig} Marken, angegeben sind nur {len(a.marken_spalten)} Markenspalten.")
+    belegt = [sp for sp in a.marken_spalten if sp != "A" and sp in spalten.values()]
+    print(f"Markenspalten: {', '.join(a.marken_spalten)} (höchstens {noetig} Marken in einer Zeile)")
+    if belegt:
+        sys.exit(f"Es werden {noetig} Markenspalten gebraucht ({', '.join(a.marken_spalten)}), aber {', '.join(belegt)} enthält Daten. Füge in Excel im Blatt "
+                 f"„{a.aktuell_blatt}“ vor Spalte B {len(belegt)} leere Spalte(n) ein (Spalte B markieren, Rechtsklick, Zellen einfügen), "
+                 "speichere als neue Fassung und gib diese Datei als --aktuell an. Es wurde nichts geschrieben.")
     if a.trocken: return
     if a.nur_protokoll:
         protokoll(aktionen, offen, a.protokoll); print(f"Protokoll: {a.protokoll}"); return
-    spalten = V.spalten_buchstaben(a.aktuell, a.aktuell_blatt)
     b, geaendert, neue_zeilen = wende_an(a.aktuell, a.aktuell_blatt, spalten, aktionen, a.ausgabe, akt)
     from openpyxl.utils import column_index_from_string as N
     marken = sammle_marken(funde, aktionen, spalten, neue_zeilen, a.neue_konten)
-    geaendert |= markiere(b, marken, max(N(x) for x in spalten.values()))
+    geaendert |= markiere(b, marken, max(N(x) for x in spalten.values()), a.marken_spalten)
     b.speichern(a.ausgabe)
     blattname = V.blatt_waehlen(openpyxl.load_workbook(a.aktuell, read_only=True), a.aktuell_blatt).title
     fehler = pruefe(a.aktuell, a.ausgabe, blattname, geaendert)
     if fehler: sys.exit(f"Kontrolle fehlgeschlagen, unerwartet geänderte Zellen: {fehler[:10]}")
     protokoll(aktionen, offen, a.protokoll)
-    zaehl = {k: sum(1 for m in marken.values() if next(x for x in RANG if x in m) == k) for k in RANG}
-    print(f"Kontrolle bestanden: {len(geaendert)} Zellen geändert, alle geplant. Marken in Spalte A: orange {zaehl['zellen']}, blau {zaehl['fehlte']}, "
+    zaehl = {k: sum(1 for m in marken.values() if k in m) for k in RANG}
+    print(f"Kontrolle bestanden: {len(geaendert)} Zellen geändert, alle geplant. Marken in {', '.join(a.marken_spalten)}: orange {zaehl['zellen']}, blau {zaehl['fehlte']}, "
           f"rot {zaehl['neu']}, gelb {zaehl['pruefen']}, grün {zaehl['text']}\nNeue Datei: {a.ausgabe}\nProtokoll: {a.protokoll}")
 
 if __name__ == "__main__":

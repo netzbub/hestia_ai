@@ -100,6 +100,13 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
         neue[k] += 1
         if k[1] is not None: neue_abs[(k[0], abs(k[1]))] += 1
     funde, ok, text_ok_ergaenzt, neu_gefunden = [], 0, 0, 0
+    def text_fund(a, c):
+        """Texte, die weder gleich noch eine Ergänzung des Originals sind, als Fund festhalten (auch bei verschobenen Zeilen)."""
+        abw = text_abweichungen(a, c, texte)
+        if abw:
+            fremd = [f for f in abw if wert(f, c.get(f)) in alle_texte[f] and wert(f, c.get(f)) != wert(f, a.get(f))]
+            funde.append(("Text anders", c["_zeile"], a["_zeile"], ", ".join(abw) + (" [Text aus anderer Zeile des Originals: " + ", ".join(fremd) + "]" if fremd else ""), a, c))
+        return bool(abw)
     fehlt, extra = [], []
     for key in set(ga) | set(gc):
         la, lc = ga.get(key, [])[:], gc.get(key, [])[:]
@@ -107,11 +114,7 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
             if not la: break
             a = max(la, key=lambda x: sum(vertraeglich(x.get(f), c.get(f)) for f in texte))
             la.remove(a); lc.remove(c)
-            abw = text_abweichungen(a, c, texte)
-            if abw:
-                fremd = [f for f in abw if wert(f, c.get(f)) in alle_texte[f] and wert(f, c.get(f)) != wert(f, a.get(f))]
-                funde.append(("Text anders", c["_zeile"], a["_zeile"], ", ".join(abw) + (" [Text aus anderer Zeile des Originals: " + ", ".join(fremd) + "]" if fremd else ""), a, c))
-            else:
+            if not text_fund(a, c):
                 ok += 1
                 text_ok_ergaenzt += any(sauber(a.get(f)) != sauber(c.get(f)) for f in texte)
         fehlt += la
@@ -138,6 +141,7 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
             fehlt.remove(beste)
             anders = [f for f in felder if wert(f, beste.get(f)) != wert(f, c.get(f))]
             funde.append(("verschoben?", c["_zeile"], beste["_zeile"], ", ".join(anders), beste, c))
+            text_fund(beste, c)
         else:
             funde.append(("unbekannt", c["_zeile"], None, "", None, c))
     funde += [("fehlt", None, a["_zeile"], "", a, None) for a in fehlt]
