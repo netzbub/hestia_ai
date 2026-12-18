@@ -53,6 +53,19 @@ class T(unittest.TestCase):
             funde, z = V.vergleiche(orig, akt, (), ko, ka)
             self.assertEqual(z["verschoben?, davon Datum mit vertauschtem Tag und Monat"], 1)
             self.assertEqual(z["Text anders, davon Text aus einer anderen Zeile des Originals"], 1)
+    def test_neue_quelle_mit_verschobener_datumsspalte(self):
+        with tempfile.TemporaryDirectory() as t:
+            o, a, n = (os.path.join(t, x) for x in ("o.xlsx", "a.xlsx", "n.xlsx"))
+            mappe(o, "Orig", ORIG[:2])
+            mappe(a, "Akt", ORIG[:2] + [["900", d(9), -5.0, "Remitly", "", "Überweisung", "Transfer", "remitly.com"],
+                                          ["901", d(10), 8.0, "Remitly", "", "Überweisung", "Transfer", "remitly.com"]])
+            wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Neu"
+            ws.append(["Lfd Nr", "Kom 1", "Betrag", "Klient"]); ws.append(["1", d(9), -5.0, "Remitly"]); ws.append(["2", d(10), -8.0, "Remitly"]); wb.save(n)   # zweite Zeile: Vorzeichen anders
+            ko, orig = V.lade(o, "Orig"); ka, akt = V.lade(a, "Akt"); neu = V.lade(n, "Neu", {"kom 1": "datum"})[1]
+            funde, z = V.vergleiche(orig, akt, neu, ko, ka)
+            self.assertEqual(z["Zeilen aus der neuen Quelle"], 1); self.assertEqual(z["Zeilen aus der neuen Quelle, Betrag mit anderem Vorzeichen"], 1)
+            self.assertEqual(z["Zeilen der neuen Quelle, die im aktuellen Stand fehlen"], 0)
+            self.assertEqual([f for f in funde if f[0] == "unbekannt"], [])
     def test_blattnamen_listen_und_meldungen(self):
         import io, contextlib
         with tempfile.TemporaryDirectory() as t:

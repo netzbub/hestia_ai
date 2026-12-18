@@ -49,7 +49,7 @@ def blatt_waehlen(wb, name: str):
     grund = "nicht gefunden" if not treffer else "nicht eindeutig"
     sys.exit(f"Blatt „{name}“ {grund}. Vorhanden: {', '.join(wb.sheetnames)}")
 
-def lade(pfad: str, blatt: str):
+def lade(pfad: str, blatt: str, umbenennen: dict | None = None):
     """Zeilen als Wörterbücher mit normalisierten Spaltennamen; _zeile ist die Zeilennummer in Excel."""
     ws = blatt_waehlen(openpyxl.load_workbook(pfad, data_only=True), blatt)
     zeilen = list(ws.iter_rows())
@@ -59,9 +59,14 @@ def lade(pfad: str, blatt: str):
     for z in zeilen[k + 1:]:
         d = {n: z[j].value for n, j in kopf.items() if j < len(z)}
         if all(v is None or sauber(v) == "" for v in d.values()): continue
+        for alt, neu_ in (umbenennen or {}).items():   # Spalte unter anderem Namen lesen, zum Beispiel "kom 1" als "datum"
+            if alt in d: d[neu_] = d.pop(alt)
         d["_zeile"] = z[0].row
         rows.append(d)
-    return list(kopf), rows
+    namen = list(kopf)
+    for alt, neu_ in (umbenennen or {}).items():
+        if alt in namen: namen[namen.index(alt)] = neu_
+    return namen, rows
 
 def spalten_buchstaben(pfad: str, blatt: str) -> dict:
     """Spaltenname (normalisiert) -> Excel-Spaltenbuchstabe, nach derselben Kopfzeilen-Erkennung wie beim Laden."""
@@ -89,8 +94,11 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
     ga, gc = defaultdict(list), defaultdict(list)
     for r in orig: ga[schluessel(r, felder)].append(r)
     for r in akt: gc[schluessel(r, felder)].append(r)
-    neue = defaultdict(int)
-    for r in neu: neue[schluessel(r, [f for f in felder if f in r])[:2]] += 1
+    neue, neue_abs = defaultdict(int), defaultdict(int)
+    for r in neu:
+        k = (wert("datum", r.get("datum")), wert("betrag", r.get("betrag")))
+        neue[k] += 1
+        if k[1] is not None: neue_abs[(k[0], abs(k[1]))] += 1
     funde, ok, text_ok_ergaenzt, neu_gefunden = [], 0, 0, 0
     fehlt, extra = [], []
     for key in set(ga) | set(gc):
@@ -110,10 +118,15 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
         for c in lc:
             (funde.append(("doppelt", c["_zeile"], None, "", None, c)) if key in ga else extra.append(c))
     # unbekannte Zeilen: stammen sie aus der neuen Quelle?
-    unbekannt = []
+    unbekannt, neu_vorzeichen = [], 0
     for c in extra:
         k2 = schluessel(c, ["datum", "betrag"])
-        if neue.get(k2, 0) > 0: neue[k2] -= 1; neu_gefunden += 1
+        k3 = (k2[0], abs(k2[1])) if k2[1] is not None else None
+        if neue.get(k2, 0) > 0:
+            neue[k2] -= 1; neue_abs[k3] -= 1; neu_gefunden += 1
+        elif k3 is not None and neue_abs.get(k3, 0) > 0:
+            neue_abs[k3] -= 1; neu_vorzeichen += 1
+            for kk in [x for x in neue if x[0] == k3[0] and x[1] is not None and abs(x[1]) == k3[1] and neue[x] > 0][:1]: neue[kk] -= 1
         else: unbekannt.append(c)
     # Verschiebungsverdacht: unbekannte und fehlende Zeile gleichen sich in mindestens zwei Feldern
     for c in unbekannt:
@@ -130,6 +143,9 @@ def vergleiche(orig, akt, neu=(), kopf_o=(), kopf_a=()):
     funde += [("fehlt", None, a["_zeile"], "", a, None) for a in fehlt]
     zusammen = {"Zeilen im Original": len(orig), "Zeilen im aktuellen Stand": len(akt), "Buchungen in Ordnung": ok,
                 "davon mit ergänztem Text": text_ok_ergaenzt, "Zeilen aus der neuen Quelle": neu_gefunden}
+    if neu:
+        zusammen["Zeilen aus der neuen Quelle, Betrag mit anderem Vorzeichen"] = neu_vorzeichen
+        zusammen["Zeilen der neuen Quelle, die im aktuellen Stand fehlen"] = max(0, sum(v for v in neue.values() if v > 0))
     for art in ("fehlt", "doppelt", "unbekannt", "Text anders", "verschoben?"):
         zusammen["Abweichung " + art] = sum(1 for f in funde if f[0] == art)
     zusammen.update(zusatz_auswertung(funde, akt, neu, felder))
@@ -219,10 +235,11 @@ def main(argv=None):
     for n in ("original", "aktuell"):
         ap.add_argument(f"--{n}", required=True); ap.add_argument(f"--{n}-blatt", required=True)
     ap.add_argument("--neu"); ap.add_argument("--neu-blatt"); ap.add_argument("--ausgabe", required=True)
+    ap.add_argument("--neu-umbenennen", nargs="*", default=[], help='Spalte der neuen Quelle unter anderem Namen lesen, zum Beispiel "kom 1=datum"')
     a = ap.parse_args(argv)
     kopf_o, orig = lade(a.original, a.original_blatt)
     kopf_a, akt = lade(a.aktuell, a.aktuell_blatt)
-    neu = lade(a.neu, a.neu_blatt)[1] if a.neu and a.neu_blatt else []
+    neu = lade(a.neu, a.neu_blatt, dict(x.split("=", 1) for x in a.neu_umbenennen))[1] if a.neu and a.neu_blatt else []
     funde, zusammen = vergleiche(orig, akt, neu, kopf_o, kopf_a)
     bericht(funde, zusammen, a.ausgabe)
     for k, v in zusammen.items(): print(f"{k}: {v}")

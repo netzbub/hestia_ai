@@ -87,12 +87,13 @@ def main(argv=None):
         ap.add_argument(f"--{n}", required=True); ap.add_argument(f"--{n}-blatt", required=True)
     ap.add_argument("--neu"); ap.add_argument("--neu-blatt")
     ap.add_argument("--ausgabe", required=True); ap.add_argument("--protokoll", required=True); ap.add_argument("--trocken", action="store_true")
+    ap.add_argument("--neu-umbenennen", nargs="*", default=[], help='Spalte der neuen Quelle unter anderem Namen lesen, zum Beispiel "kom 1=datum"')
     ap.add_argument("--neue-konten", nargs="*", default=[], help="Konten, deren Zeilen neu sind und nicht gemeldet werden, zum Beispiel remitly.com")
     ap.add_argument("--nur-protokoll", action="store_true", help="nur das Protokoll neu schreiben, die Ausgabedatei wird nicht angefasst")
     a = ap.parse_args(argv)
     if os.path.exists(a.ausgabe) and not a.trocken and not a.nur_protokoll: sys.exit(f"Die Datei gibt es schon, nichts überschrieben: {a.ausgabe}")
     ko, orig = V.lade(a.original, a.original_blatt); ka, akt = V.lade(a.aktuell, a.aktuell_blatt)
-    neu = V.lade(a.neu, a.neu_blatt)[1] if a.neu and a.neu_blatt else []
+    neu = V.lade(a.neu, a.neu_blatt, dict(x.split("=", 1) for x in a.neu_umbenennen))[1] if a.neu and a.neu_blatt else []
     funde, _ = V.vergleiche(orig, akt, neu, ko, ka)
     aktionen, offen = plane(funde, a.neue_konten)
     korr = sum(1 for x in aktionen if x[0] == "korrigiert"); zur = sum(1 for x in aktionen if x[0] == "zurückgeholt")
