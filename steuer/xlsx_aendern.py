@@ -12,6 +12,38 @@ def spalte_nr(ref: str) -> int:
     for z in re.match(r"[A-Z]+", ref).group(0): n = n * 26 + ord(z) - 64
     return n
 
+def buchstabe(n: int) -> str:
+    s = ""
+    while n: n, r = divmod(n - 1, 26); s = chr(65 + r) + s
+    return s
+
+REF = re.compile(r"(?<![A-Za-z0-9_.!\]])((?:'(?:[^']|'')+'|[A-Za-z0-9_.]+)!)?(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3})(?![A-Za-z0-9_(])")
+
+def _schiebe_teil(teil: str, ab: int, k: int) -> str:
+    """Spaltenbuchstaben in einem Bezug wie $B$3, B3:D9 oder B:D verschieben, wenn sie ab Spalte `ab` liegen."""
+    def eins(m):
+        n = spalte_nr(m.group(2))
+        return m.group(1) + (buchstabe(n + k) if n >= ab else m.group(2))
+    return re.sub(r"(\$?)([A-Z]{1,3})(?=\$?\d|:|$)", eins, teil)
+
+def schiebe_formel(f: str, ab: int, k: int, blatt: str, eigenes: bool) -> str:
+    """Bezüge in einer Formel verschieben. eigenes=True: Bezüge ohne Blattnamen gehören zu diesem Blatt. Texte in Anführungszeichen bleiben."""
+    teile = re.split(r'("(?:[^"]|"")*")', f)
+    def ersetze(m):
+        pre = m.group(1)
+        if pre:
+            name = pre[:-1]; name = name[1:-1].replace("''", "'") if name.startswith("'") else name
+            if name != blatt: return m.group(0)
+        elif not eigenes: return m.group(0)
+        return (pre or "") + _schiebe_teil(m.group(2), ab, k)
+    return "".join(t if i % 2 else REF.sub(ersetze, t) for i, t in enumerate(teile))
+
+def schiebe_bereiche(text: str, ab: int, k: int) -> str:
+    """Leerzeichen-getrennte Bereichsliste wie in sqref verschieben."""
+    return " ".join(_schiebe_teil(x, ab, k) for x in text.split())
+
+FORMEL_TAGS = {"f", "formula", "formula1", "formula2", "definedName"}
+
 def serie(wert) -> float:
     """Excel-Datumszahl."""
     d = wert if isinstance(wert, datetime.datetime) else datetime.datetime(wert.year, wert.month, wert.day)
@@ -25,6 +57,7 @@ class Blatt:
         wb = etree.fromstring(self.teile["xl/workbook.xml"]); rels = etree.fromstring(self.teile["xl/_rels/workbook.xml.rels"])
         rid = next((s.get("{%s}id" % RNS) for s in wb.find(q("sheets")) if s.get("name") == name), None)
         if rid is None: raise KeyError(f"Blatt {name} fehlt")
+        self._name = name
         ziel = next(r.get("Target") for r in rels if r.get("Id") == rid)
         self.pfad = ziel.lstrip("/") if ziel.startswith("/") else "xl/" + ziel
         self.ws = etree.fromstring(self.teile[self.pfad])
@@ -116,6 +149,93 @@ class Blatt:
         neu = etree.Element(q("col"), min=str(nr), max=str(nr), width=str(breite), customWidth="1")
         nach = [c for c in cols if int(c.get("min")) > nr]
         (nach[0].addprevious(neu) if nach else cols.append(neu))
+
+    def belegte_spalten(self) -> set:
+        """Nummern aller Spalten, in denen eine Zelle einen Wert oder eine Formel hat."""
+        return {spalte_nr(c.get("r")) for r in self.daten for c in r if len(c)}
+
+    def spalten_einfuegen(self, ab: int, k: int):
+        """k leere Spalten vor Spalte `ab` einfügen, wie Excel es tut: Zellen, Formeln, verbundene Zellen, bedingte Formate, Gültigkeiten,
+        Filter, Spaltenbreiten, Zeichnungen, Notizen und Bezüge aus anderen Blättern, Diagrammen und Namen werden mitverschoben."""
+        if k <= 0: return
+        rels_pfad = self.pfad.rsplit("/", 1)[0] + "/_rels/" + self.pfad.rsplit("/", 1)[1] + ".rels"
+        ziele = []
+        if rels_pfad in self.teile:
+            basis = self.pfad.rsplit("/", 1)[0]
+            for r in etree.fromstring(self.teile[rels_pfad]):
+                t = r.get("Target")
+                if r.get("TargetMode") == "External": continue
+                teile = (basis + "/" + t).split("/"); norm = []
+                for x in teile:
+                    if x == "..": norm.pop()
+                    elif x and x != ".": norm.append(x)
+                ziele.append("/".join(norm) if not t.startswith("/") else t.lstrip("/"))
+        for t in ziele:
+            if "/tables/" in t:
+                tab = etree.fromstring(self.teile[t]); a, _, e = tab.get("ref").partition(":")
+                if spalte_nr(a) < ab <= spalte_nr(e or a):
+                    raise ValueError("Im Blatt liegt eine Excel-Tabelle über der Einfügestelle; Spalten werden nicht eingefügt.")
+        name = self._name
+        # dieses Blatt
+        for el in self.ws.iter():
+            if not isinstance(el.tag, str): continue
+            tag = etree.QName(el).localname
+            if tag == "c": el.set("r", _schiebe_teil(el.get("r"), ab, k))
+            elif tag == "row": el.attrib.pop("spans", None)
+            for att in ("ref", "sqref", "activeCell", "topLeftCell"):
+                if el.get(att) and tag not in ("col",): el.set(att, schiebe_bereiche(el.get(att), ab, k))
+            if tag in FORMEL_TAGS and el.text: el.text = schiebe_formel(el.text, ab, k, name, True)
+        af = self.ws.find(q("autoFilter"))
+        if af is not None:
+            start = spalte_nr(af.get("ref"))            # schon verschoben; Spalten vor der Einfügestelle behalten ihre Nummer
+            if start < ab:
+                for fc in af.findall(q("filterColumn")):
+                    if start + int(fc.get("colId")) >= ab: fc.set("colId", str(int(fc.get("colId")) + k))
+        for pane in self.ws.iter(q("pane")):
+            if pane.get("xSplit") and float(pane.get("xSplit")) >= ab - 1 and pane.get("state") in ("frozen", "frozenSplit"):
+                pane.set("xSplit", str(int(float(pane.get("xSplit"))) + k))
+        cols = self.ws.find(q("cols"))
+        if cols is not None:
+            for c in list(cols):
+                lo, hi = int(c.get("min")), int(c.get("max"))
+                if lo >= ab: c.set("min", str(lo + k)); c.set("max", str(hi + k))
+                elif hi >= ab:
+                    n = copy.deepcopy(c); c.set("max", str(ab - 1)); n.set("min", str(ab + k)); n.set("max", str(hi + k)); c.addnext(n)
+        # Zeichnungen, Notizen und Tabellen dieses Blatts
+        for t in ziele:
+            if t not in self.teile: continue
+            if "/drawings/" in t and t.endswith(".xml"):
+                d = etree.fromstring(self.teile[t])
+                for el in d.iter():
+                    if isinstance(el.tag, str) and etree.QName(el).localname == "col" and el.text and int(el.text) >= ab - 1:
+                        el.text = str(int(el.text) + k)
+                self.teile[t] = etree.tostring(d, xml_declaration=True, encoding="UTF-8", standalone=True)
+            elif "/comments" in t or "/tables/" in t or "threadedComment" in t:
+                d = etree.fromstring(self.teile[t])
+                for el in d.iter():
+                    if isinstance(el.tag, str) and el.get("ref"): el.set("ref", schiebe_bereiche(el.get("ref"), ab, k))
+                self.teile[t] = etree.tostring(d, xml_declaration=True, encoding="UTF-8", standalone=True)
+            elif t.endswith(".vml"):
+                v = self.teile[t].decode("utf-8", "replace")
+                v = re.sub(r"(<x:Column>)(\d+)(</x:Column>)", lambda m: m.group(1) + str(int(m.group(2)) + k if int(m.group(2)) >= ab - 1 else int(m.group(2))) + m.group(3), v)
+                def anker(m):
+                    w = [x.strip() for x in m.group(2).split(",")]
+                    for i in (0, 4):
+                        if len(w) > i and w[i].isdigit() and int(w[i]) >= ab - 1: w[i] = str(int(w[i]) + k)
+                    return m.group(1) + ", ".join(w) + m.group(3)
+                v = re.sub(r"(<x:Anchor>)([^<]*)(</x:Anchor>)", anker, v)
+                self.teile[t] = v.encode("utf-8")
+        # Bezüge auf dieses Blatt aus anderen Blättern, Diagrammen und Namen
+        for t in list(self.teile):
+            if t == self.pfad or not t.endswith(".xml"): continue
+            if not (t.startswith("xl/worksheets/") or t.startswith("xl/charts/") or t == "xl/workbook.xml"): continue
+            if name.encode() not in self.teile[t] and name.replace("&", "&amp;").encode() not in self.teile[t]: continue
+            d = etree.fromstring(self.teile[t]); geaendert = False
+            for el in d.iter():
+                if isinstance(el.tag, str) and etree.QName(el).localname in FORMEL_TAGS and el.text:
+                    neu = schiebe_formel(el.text, ab, k, name, False)
+                    if neu != el.text: el.text = neu; geaendert = True
+            if geaendert: self.teile[t] = etree.tostring(d, xml_declaration=True, encoding="UTF-8", standalone=True)
 
     def speichern(self, ziel: str):
         self.teile["xl/styles.xml"] = etree.tostring(self.st, xml_declaration=True, encoding="UTF-8", standalone=True)

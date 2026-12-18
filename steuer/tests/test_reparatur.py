@@ -68,13 +68,27 @@ class T(unittest.TestCase):
             self.assertEqual((ws["A2"].value, fuellung(ws["A2"])), ("E2", "FFFFA200"))
             self.assertTrue(ws["B2"].value.startswith("Text geändert")); self.assertEqual(fuellung(ws["B2"]), "FF7BC043")
             self.assertIsNone(ws["C2"].value)
-    def test_belegte_markenspalte_bricht_ab(self):
+    def test_spalten_werden_selbst_eingefuegt(self):
         with tempfile.TemporaryDirectory() as t:
-            o, a = os.path.join(t, "o.xlsx"), os.path.join(t, "a.xlsx"); mappe(o, "Orig", ORIG); mappe(a, "Akt", ORIG)
-            with self.assertRaises(SystemExit) as e:
-                R.main(["--original", o, "--original-blatt", "Orig", "--aktuell", a, "--aktuell-blatt", "Akt", "--ausgabe", os.path.join(t, "n.xlsx"),
-                        "--protokoll", os.path.join(t, "p.xlsx"), "--marken-spalten", "A", "B"])
-            self.assertIn("enthält Daten", str(e.exception)); self.assertFalse(os.path.exists(os.path.join(t, "n.xlsx")))
+            o, a, neu, prot = (os.path.join(t, x) for x in ("o.xlsx", "a.xlsx", "n.xlsx", "p.xlsx"))
+            mappe(o, "Orig", ORIG[:2])
+            wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Akt"; ws.append(KOPF)
+            ws.append(z("001", d(1, 4), -10.0, "Eigener Text", "DE01", "Kartenzahlung", "Einkauf", "CD Büro"))   # Datum falsch UND Text geändert
+            ws.append(ORIG[1]); ws["K2"] = "=D2*2"; ws["K3"] = "=SUM(D2:D3)"; ws.merge_cells("H3:I3")
+            andere = wb.create_sheet("Summe"); andere["A1"] = "='Akt'!D2"
+            wb.save(a)
+            R.main(["--original", o, "--original-blatt", "Orig", "--aktuell", a, "--aktuell-blatt", "Akt", "--ausgabe", neu, "--protokoll", prot])
+            mb = openpyxl.load_workbook(neu); ws = mb["Akt"]
+            self.assertEqual((ws["A2"].value, fuellung(ws["A2"])), ("D2", "FFFFA200"))        # Datum steht jetzt in D
+            self.assertTrue(ws["B2"].value.startswith("Text geändert")); self.assertEqual(fuellung(ws["B2"]), "FF7BC043")
+            self.assertEqual((ws["C1"].value, ws["D1"].value, ws["E3"].value), ("Lfd Nr", "Datum", -20.5))
+            self.assertEqual((ws["L2"].value, ws["L3"].value, mb["Summe"]["A1"].value), ("=E2*2", "=SUM(E2:E3)", "='Akt'!E2"))
+            self.assertIn("I3:J3", [str(m) for m in ws.merged_cells.ranges])
+            self.assertEqual(ws["D2"].value, d(1))                                            # Datum korrigiert
+    def test_formel_verschieben(self):
+        X = __import__("xlsx_aendern")
+        self.assertEqual(X.schiebe_formel('=A1+B2+$C$3+SUM(B:D)+"B2"+LOG10(4)+Andere!B2+\'Akt\'!B2', 2, 1, "Akt", True),
+                         '=A1+C2+$D$3+SUM(C:E)+"B2"+LOG10(4)+Andere!B2+\'Akt\'!C2')
     def test_zellbezeichnungen(self):
         self.assertEqual(R.refs_text(23, [6, 13, 14, 15, 16]), "F23; M23 - P23")
         self.assertEqual(R.refs_text(5, [3, 4]), "C5; D5")
