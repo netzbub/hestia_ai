@@ -63,6 +63,14 @@ def lade(pfad: str, blatt: str):
         rows.append(d)
     return list(kopf), rows
 
+def spalten_buchstaben(pfad: str, blatt: str) -> dict:
+    """Spaltenname (normalisiert) -> Excel-Spaltenbuchstabe, nach derselben Kopfzeilen-Erkennung wie beim Laden."""
+    from openpyxl.utils import get_column_letter
+    ws = blatt_waehlen(openpyxl.load_workbook(pfad, data_only=True), blatt)
+    zeilen = list(ws.iter_rows(max_row=12))
+    k = next((i for i, z in enumerate(zeilen[:10]) if sum(1 for c in z if isinstance(c.value, str) and c.value.strip()) >= 3), 0)
+    return {kopf_name(c.value): get_column_letter(j + 1) for j, c in enumerate(zeilen[k]) if c.value is not None and str(c.value).strip()}
+
 def schluessel(r: dict, felder) -> tuple:
     return tuple(wert(f, r.get(f)) for f in felder)
 
@@ -155,6 +163,11 @@ def zusatz_auswertung(funde, akt, neu, felder) -> dict:
         k_dm = {(wert("datum", r.get("datum")), wert("betrag", r.get("betrag"))) for r in akt}
         b_ = {wert("betrag", r.get("betrag")) for r in akt}; d_ = {wert("datum", r.get("datum")) for r in akt}
         z["Neue Quelle: Zeilen"] = len(neu)
+        art = lambda rows: f"{sum(1 for r in rows if isinstance(wert('datum', r.get('datum')), datetime.date))} als Datum, " \
+                           f"{sum(1 for r in rows if not isinstance(wert('datum', r.get('datum')), datetime.date))} als Text oder leer"
+        z["Neue Quelle: Datum"] = art(neu)
+        z["Aktueller Stand, Konto remitly.com: Zeilen / Datum"] = f"{sum(1 for r in akt if sauber(r.get('konto')).lower() == 'remitly.com')} / " + \
+            art([r for r in akt if sauber(r.get("konto")).lower() == "remitly.com"])
         z["Neue Quelle: gleiches Datum und gleicher Betrag im aktuellen Stand"] = sum(1 for r in neu if (wert("datum", r.get("datum")), wert("betrag", r.get("betrag"))) in k_dm)
         z["Neue Quelle: nur gleicher Betrag"] = sum(1 for r in neu if wert("betrag", r.get("betrag")) in b_ and (wert("datum", r.get("datum")), wert("betrag", r.get("betrag"))) not in k_dm)
         z["Neue Quelle: nur gleiches Datum"] = sum(1 for r in neu if wert("datum", r.get("datum")) in d_ and wert("betrag", r.get("betrag")) not in b_)
